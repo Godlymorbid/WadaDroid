@@ -4,6 +4,10 @@ Use [wadamesh](https://github.com/ALLFATHER-BV/wadamesh)'s touch interface and t
 phone, with almost any [MeshCore](https://github.com/meshcore-dev/MeshCore) companion radio. The
 radio does not need a screen or wadamesh firmware.
 
+## [Download WadaDroid.apk](https://github.com/Godlymorbid/WadaDroid/releases/latest/download/WadaDroid.apk)
+
+Open this page on your phone and tap the link above. Android 8.0 or newer.
+
 **Unofficial.** WadaDroid is a community app. It is not made or endorsed by the wadamesh or
 MeshCore projects.
 
@@ -22,7 +26,7 @@ MeshCore projects.
 
 ## Install
 
-1. Download the APK from [Releases](../../releases) on your phone and open it. Android asks you to
+1. On your phone, download [WadaDroid.apk](https://github.com/Godlymorbid/WadaDroid/releases/latest/download/WadaDroid.apk) and open it. Android asks you to
    allow installs from your browser or file manager.
 2. Open WadaDroid. It starts on a demo mesh, so you can look around without a radio.
 3. Tap **Connect** and choose Bluetooth, USB cable or Wi-Fi.
