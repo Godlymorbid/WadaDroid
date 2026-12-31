@@ -8,6 +8,10 @@ radio does not need a screen or wadamesh firmware.
 
 Open this page on your phone and tap the link above. Android 8.0 or newer.
 
+**Want updates?** With [Obtainium](https://github.com/ImranR98/Obtainium) installed,
+[add WadaDroid to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Godlymorbid/WadaDroid),
+or paste `https://github.com/Godlymorbid/WadaDroid` into its **Add App** screen.
+
 **Unofficial.** WadaDroid is a community app. It is not made or endorsed by the wadamesh or
 MeshCore projects.
 
