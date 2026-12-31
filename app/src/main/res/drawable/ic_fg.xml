@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Four linked mesh nodes -->
+<!-- WD as one linked mesh, drawn like wadamesh's mark. Same shape as docs/logo.svg. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:strokeColor="#19D6C2" android:strokeWidth="3.5"
-        android:pathData="M36,42 L70,36 L74,68 L42,72 Z M36,42 L74,68" />
-    <path android:fillColor="#E6FFFB"
-        android:pathData="M29,42a7,7 0,1 1,14 0a7,7 0,1 1,-14 0 M63,36a7,7 0,1 1,14 0a7,7 0,1 1,-14 0 M66,68a8,8 0,1 1,16 0a8,8 0,1 1,-16 0 M35,72a7,7 0,1 1,14 0a7,7 0,1 1,-14 0" />
+    <group android:translateX="28.17" android:translateY="35.1" android:scaleX="0.315" android:scaleY="0.315">
+        <path android:strokeColor="#19D6C2" android:strokeWidth="9" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M0,12 L24,108 L48,48 L72,108 L96,12 L136,12 L164,60 L136,108 L72,108" />
+        <path android:fillColor="#E6EBED" android:pathData="M-10,12a10,10 0,1 1,20 0a10,10 0,1 1,-20 0 M14,108a10,10 0,1 1,20 0a10,10 0,1 1,-20 0 M38,48a10,10 0,1 1,20 0a10,10 0,1 1,-20 0 M62,108a10,10 0,1 1,20 0a10,10 0,1 1,-20 0 M86,12a10,10 0,1 1,20 0a10,10 0,1 1,-20 0 M126,12a10,10 0,1 1,20 0a10,10 0,1 1,-20 0 M154,60a10,10 0,1 1,20 0a10,10 0,1 1,-20 0 M126,108a10,10 0,1 1,20 0a10,10 0,1 1,-20 0" />
+    </group>
 </vector>

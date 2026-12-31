@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" width="96" alt="WadaDroid logo">
+
 # WadaDroid
 
 Use [wadamesh](https://github.com/ALLFATHER-BV/wadamesh)'s touch interface and tools on an Android
@@ -15,7 +17,7 @@ or paste `https://github.com/Godlymorbid/WadaDroid` into its **Add App** screen.
 **Unofficial.** WadaDroid is a community app. It is not made or endorsed by the wadamesh or
 MeshCore projects.
 
-> **Early version (0.1.0).** Wi-Fi was tested end to end against wadamesh's mock node in an
+> **Early version (0.1.1).** Wi-Fi was tested end to end against wadamesh's mock node in an
 > emulator. The native Bluetooth and USB code has **not been tried on a real radio yet**.
 > Please report what works and what doesn't.
 
