@@ -17,7 +17,7 @@ or paste `https://github.com/Godlymorbid/WadaDroid` into its **Add App** screen.
 **Unofficial.** WadaDroid is a community app. It is not made or endorsed by the wadamesh or
 MeshCore projects.
 
-> **Early version (0.3.0).** Wi-Fi was tested end to end against wadamesh's mock node, and staying
+> **Early version (0.4.0).** Wi-Fi was tested end to end against wadamesh's mock node, and staying
 > connected in the background against a radio in software, both in an emulator. Bluetooth has connected to a
 > real radio, but its background use and USB have **hardly been tried on real hardware yet**.
 > Please report what works and what doesn't.
@@ -42,7 +42,9 @@ MeshCore projects.
   - **Map**: gets the few map pieces it needs while the app is open and there is internet, and keeps them. An offline map
     file works too
   - **Weather**: from weather posts heard on a mesh channel, from an internet forecast, or both
-- **Radar live wallpaper**: **⋯ > Radar wallpaper**. It shows no names, and turns only while you can see it
+- **Radar live wallpaper**: **⋯ > Radar wallpaper**. Choose its color (also your phone's own, or any other), background,
+  brightness, size and position, and how it moves: a sweep, a pulse, blips or not at all. It can show the nodes' names,
+  by default only while the phone is unlocked. It moves only while you can see it
 - **Stays connected for your widgets**: while you use one that shows your mesh, or the radar wallpaper, the app keeps the Bluetooth or USB link when you leave it,
   connects again when the radio is back in range, and keeps messages until you open the app. Android shows a quiet notification for
   this, with a Stop button. Turn it on or off with **⋯ > Stay connected**

@@ -59,14 +59,18 @@ final class Radar {
             p.lon = n.lon / 1e6;
             r.dots.add(p);
         }
-        r.dots.sort((x, y) -> Double.compare(x.km, y.km));
-        // One node very far away, or with a wrong position, must not press all others into the middle.
-        if (!r.dots.isEmpty()) {
-            int n = r.dots.size();   // with few nodes the farthest must not be its own measure
-            double most = Math.max(0.5, (n < 5 ? 10 : 5) * r.dots.get(n < 3 ? n - 1 : (n - 1) * 3 / 4).km);
-            for (Dot p : r.dots) if (p.km <= most) r.reach = Math.max(0.5, p.km); else r.far++;
-        }
+        r.measure();
         return r;
+    }
+
+    /** Once the dots are there: nearest first, and how far the outer ring is. */
+    void measure() {
+        dots.sort((x, y) -> Double.compare(x.km, y.km));
+        if (dots.isEmpty()) return;
+        // One node very far away, or with a wrong position, must not press all others into the middle.
+        int n = dots.size();   // with few nodes the farthest must not be its own measure
+        double most = Math.max(0.5, (n < 5 ? 10 : 5) * dots.get(n < 3 ? n - 1 : (n - 1) * 3 / 4).km);
+        for (Dot p : dots) if (p.km <= most) reach = Math.max(0.5, p.km); else far++;
     }
 
     /** The distance of the outer ring. Anything farther is drawn on it. */

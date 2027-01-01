@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.format.DateFormat;
 import android.text.format.DateUtils;
 import android.util.Log;
@@ -38,11 +39,26 @@ final class WidgetKit {
         return m == null ? new int[0] : m.getAppWidgetIds(new ComponentName(c, kind));
     }
 
-    /** Is one of our widgets on the home screen? */
+    private static final long SURE = 60000;
+    private static volatile long asked = -SURE;
+    private static volatile boolean some;
+
+    /**
+     * Is one of our widgets on the home screen? Remembered for a minute: this is asked for every packet the
+     * radio hears, and Android has to be asked once per kind.
+     */
     static boolean any(Context c) {
-        for (WidgetBase w : ALL) if (ids(c, w.getClass()).length > 0) return true;
-        return false;
+        long now = SystemClock.elapsedRealtime();
+        if (now - asked < SURE) return some;
+        boolean found = false;
+        for (WidgetBase w : ALL) if (ids(c, w.getClass()).length > 0) { found = true; break; }
+        some = found;
+        asked = now;
+        return found;
     }
+
+    /** One was added or removed. */
+    static void counted() { asked = -SURE; }
 
     /** Is there one that needs the radio? The wallpaper counts. */
     static boolean anyOfRadio(Context c) {

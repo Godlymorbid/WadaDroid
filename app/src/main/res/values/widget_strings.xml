@@ -83,7 +83,88 @@
     <string name="ps_none">Connect your radio in WadaDroid first. Then its nodes and chats are listed here.</string>
 
     <string name="wall">Mesh radar</string>
-    <string name="wall_about">The nodes around your radio. It shows no names, because others can see your lock screen.</string>
+    <string name="wall_about">The nodes around your radio. Choose its colors, names and animation in its settings.</string>
+    <string name="wall_title">Radar wallpaper</string>
+    <string name="wall_preview">Preview of the wallpaper</string>
+    <string name="wall_example">Example nodes. Yours show once your radio has been connected.</string>
+    <string name="wall_example_unplaced">Example nodes. None of yours shares its position yet.</string>
+    <string name="wall_still">It stands still now: animations are off, or the battery saver is on.</string>
+    <string name="wall_set">Set wallpaper</string>
+    <string name="wall_done">Done</string>
+    <string name="wall_usual">Back to defaults</string>
+    <string name="wall_colors">Colors</string>
+    <string name="wall_color">Color</string>
+    <string name="wall_color_is">Color: %1$s</string>
+    <string name="wall_from_phone">From phone</string>
+    <string name="wall_own">Your own</string>
+    <string-array name="wall_color_names">
+        <item>Teal</item>
+        <item>Green</item>
+        <item>Amber</item>
+        <item>Blue</item>
+        <item>Violet</item>
+        <item>Night red</item>
+        <item>White</item>
+        <item>As the rest of your phone</item>
+        <item>Your own</item>
+    </string-array>
+    <string name="wall_hue">Your own color</string>
+    <string name="wall_back">Background</string>
+    <string-array name="wall_backs">
+        <item>Black</item>
+        <item>Glow</item>
+        <item>Dark tint</item>
+    </string-array>
+    <string name="wall_light">Brightness</string>
+    <string name="wall_nodes">Nodes</string>
+    <string name="wall_names">Names</string>
+    <string-array name="wall_name_choices">
+        <item>None</item>
+        <item>Nearest five</item>
+        <item>All that fit</item>
+    </string-array>
+    <string name="wall_locked">Hide names while locked</string>
+    <string name="wall_locked_about">Others can see your lock screen.</string>
+    <string name="wall_old">Older nodes</string>
+    <string name="wall_old_about">Not heard in the last 12 hours, drawn as open rings.</string>
+    <string name="wall_motion">Animation</string>
+    <string name="wall_move">Style</string>
+    <string-array name="wall_moves">
+        <item>Sweep</item>
+        <item>Pulse</item>
+        <item>Blips</item>
+        <item>None</item>
+    </string-array>
+    <string name="wall_speed">Speed</string>
+    <string-array name="wall_speeds">
+        <item>Slow</item>
+        <item>Normal</item>
+        <item>Fast</item>
+    </string-array>
+    <string name="wall_lasts">Stops after</string>
+    <string-array name="wall_times">
+        <item>30 s</item>
+        <item>1 min</item>
+        <item>5 min</item>
+        <item>Never</item>
+    </string-array>
+    <string name="wall_smooth">Extra smooth</string>
+    <string name="wall_smooth_about">Uses more battery while it moves. It always rests when you cannot see it. A tap on an empty spot of the home screen starts it again.</string>
+    <string name="wall_radar">Radar</string>
+    <string name="wall_size">Size</string>
+    <string-array name="wall_sizes">
+        <item>Small</item>
+        <item>Medium</item>
+        <item>Large</item>
+    </string-array>
+    <string name="wall_place">Position</string>
+    <string-array name="wall_places">
+        <item>Higher</item>
+        <item>Middle</item>
+        <item>Lower</item>
+    </string-array>
+    <string name="wall_rings">Rings and cross</string>
+    <string name="wall_far">Distances on the rings</string>
     <string name="wall_none">This phone has no live wallpapers</string>
 
     <string name="r_channel">Radio connection</string>

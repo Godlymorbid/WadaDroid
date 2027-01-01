@@ -108,6 +108,9 @@ final class MeshStore {
 
     void work(Runnable r) { run(r); }
 
+    /** What is known now, also what is not saved yet. Only inside {@link #work}. */
+    MeshData latest() { return data != null ? data : read(c); }
+
     private void run(Runnable r) { work.post(() -> guarded(r)); }
 
     private static void guarded(Runnable r) {
@@ -173,7 +176,7 @@ final class MeshStore {
         changed |= data.in(b, System.currentTimeMillis());
         unsaved = true;
         if (changed == 0) return;
-        boolean seen = WidgetKit.any(c) || (changed & MeshData.NODES) != 0 && RadarWallpaper.isSet(c), now = seen && (changed & (MeshData.MESSAGES | MeshData.WEATHER)) != 0;   // these are rare
+        boolean seen = WidgetKit.any(c) || (changed & MeshData.NODES) != 0 && RadarWallpaper.isRunning(), now = seen && (changed & (MeshData.MESSAGES | MeshData.WEATHER)) != 0;   // these are rare
         long t = SystemClock.elapsedRealtime(), at = Math.max(t + SOON, now || shown == 0 ? 0 : shown + (seen && changed != MeshData.TRAFFIC ? GAP : GAP_UNSEEN));
         if (due != 0 && due <= at) return;
         due = at;
@@ -189,7 +192,7 @@ final class MeshStore {
         boolean nodes = (changed & MeshData.NODES) != 0;
         changed = undrawn = 0;
         if (data != null && unsaved && !data.key.isEmpty()) save();
-        if (nodes) RadarWallpaper.changed();
+        if (nodes) RadarWallpaper.changed(c, data);
         if (what == 0 || !WidgetKit.any(c)) return;
         if (rests && !c.getSystemService(PowerManager.class).isInteractive()) { undrawn = what; return; }   // see lit()
         MeshData d = data != null ? data : read(c);

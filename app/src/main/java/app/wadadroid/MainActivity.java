@@ -44,6 +44,7 @@ import java.util.List;
 /** One full-screen WebView showing the bundled wadamesh page; see {@link LocalSite} and {@link Bridge}. */
 public class MainActivity extends Activity {
     static final String TAG = "WadaDroid";
+    private static final int SLEEP_MS = 30000;
     static final int SAVE = 99;   // a fixed number, so that an answer whose asker is gone is recognized
     @TargetApi(30)
     private static final int BARS = Build.VERSION.SDK_INT < 30 ? 0 : WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout();
@@ -63,6 +64,7 @@ public class MainActivity extends Activity {
     private int keyboard = 0;           // its height over the page, in CSS pixels
     private boolean keyboardMoving;
     private boolean loaded, started, restartWeb;
+    private final Runnable sleep = this::sleep;
     private int crashes;
     private long lastCrash, backAsked;
     private int nextRequest = 100;
@@ -166,6 +168,7 @@ public class MainActivity extends Activity {
     private void startWeb() {
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         web = new WebView(this);
+        web.resumeTimers();   // stopped for all pages of the app, also those to come: see sleep()
         web.setBackgroundColor(BACKGROUND);
         // The hidden text field is for messages: nothing for a password app to fill in or keep.
         web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
@@ -329,7 +332,8 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         started = true;
-        if (restartWeb) restart();
+        root.removeCallbacks(sleep);
+        if (restartWeb) restart(); else if (web != null) web.resumeTimers();
         MapWidget.online(site);
         Radio.get(this).visible(true);
         MeshStore.get(this).flush();
@@ -348,7 +352,18 @@ public class MainActivity extends Activity {
         Radio.get(this).visible(false);
         Here.note(this);
         MeshStore.get(this).flush();   // the home screen is about to show
+        root.postDelayed(sleep, SLEEP_MS);
         super.onStop();
+    }
+
+    /**
+     * The app was left and the page has saved what it had. Its timers would go on once a second for as long
+     * as the app stays connected to the radio, which can be all day.
+     */
+    private void sleep() {
+        if (started || web == null) return;
+        if (bridge.wifi) root.postDelayed(sleep, SLEEP_MS);   // that link lives in the page
+        else web.pauseTimers();
     }
 
     @Override
@@ -383,6 +398,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        root.removeCallbacks(sleep);
         net.close();
         WifiRoute.to(this, "");
         if (web != null) bridge.destroy();

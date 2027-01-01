@@ -2,39 +2,61 @@
 package app.wadadroid;
 
 import android.animation.ValueAnimator;
+import android.app.KeyguardManager;
 import android.app.WallpaperColors;
 import android.app.WallpaperInfo;
 import android.app.WallpaperManager;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.SweepGradient;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.service.wallpaper.WallpaperService;
+import android.util.Log;
+import android.view.Choreographer;
+import android.view.Surface;
 import android.view.SurfaceHolder;
+
+import app.wadadroid.RadarLook.Choice;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The radar as a live wallpaper. It shows what the radar widget shows, but no names: a wallpaper is
- * also on the lock screen. The sweep turns only while someone can see it, for a minute at most, and
- * not at all while Android saves power or animations are off.
+ * The radar as a live wallpaper, looking as the user chose in {@link RadarSetup}. It shows what the
+ * radar widget shows, and names only if the user wants them: a wallpaper is also on the lock screen.
+ * It moves only while someone can see it, not longer than was chosen, and not at all while Android
+ * saves power or animations are off.
  */
 public class RadarWallpaper extends WallpaperService {
-    private static final int TURN_MS = 8000, FRAME_MS = 50, SWEEP_MS = 60000;
     private static final List<Look> looks = new ArrayList<>();   // main thread only
+    private static volatile boolean there, seen;                 // one is running; someone can see it
+    /** With "From phone": the phone's color when that was chosen. */
+    static final String SEED = "seed";
     private static final Handler main = new Handler(Looper.getMainLooper());
 
     @Override public Engine onCreateEngine() { return new Look(); }
+
+    /** Text or display size, or the phone's colors. */
+    @Override
+    public void onConfigurationChanged(Configuration now) {
+        super.onConfigurationChanged(now);
+        restyle(false);
+    }
+
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("wallpaper", Context.MODE_PRIVATE); }
+    static RadarLook look(Context c) { return RadarLook.of(prefs(c).getAll()); }
 
     /** Is it this phone's wallpaper, on the home screen or the lock screen? */
     static boolean isSet(Context c) {
@@ -44,7 +66,19 @@ public class RadarWallpaper extends WallpaperService {
         } catch (RuntimeException e) { return false; }
     }
 
+    /** On the home screen and the lock screen: nothing left to set. */
+    static boolean isSetEverywhere(Context c) {
+        try {
+            WallpaperManager m = WallpaperManager.getInstance(c);
+            return ours(c, m.getWallpaperInfo()) && (m.getWallpaperId(WallpaperManager.FLAG_LOCK) < 0
+                    || Build.VERSION.SDK_INT >= 34 && ours(c, m.getWallpaperInfo(WallpaperManager.FLAG_LOCK)));   // below 0: it has none of its own
+        } catch (RuntimeException e) { return false; }
+    }
+
     private static boolean ours(Context c, WallpaperInfo i) { return i != null && i.getPackageName().equals(c.getPackageName()); }
+
+    /** Is there one to draw for? As good as {@link #isSet}, without asking Android. */
+    static boolean isRunning() { return there; }
 
     /** Android's own preview, where the user decides. False if this phone has none. */
     static boolean offer(Context c) {
@@ -55,47 +89,92 @@ public class RadarWallpaper extends WallpaperService {
         return false;
     }
 
-    /** New nodes were saved. Any thread. */
-    static void changed() { main.post(() -> { for (Look l : looks) l.stale(); }); }
+    /** New nodes were saved. On the store's thread, which owns d; null: what was saved has to be read. */
+    static void changed(Context c, MeshData d) {
+        if (!there) return;
+        Radar r = seen && d != null ? around(c, d) : null;   // nobody looks: worked out when somebody does
+        main.post(() -> { for (Look l : looks) l.got(r); });
+    }
+
+    /** The user chose something else. done: for now, so Android may take its own colors from it. Main thread. */
+    static void restyle(boolean done) { for (Look l : looks) l.style(done); }
+
+    /** Seen from the radio or this phone, or else from the middle of the nodes. */
+    static Radar around(Context c, MeshData d) {
+        double[] from = Here.of(c, d).at;
+        return Radar.of(d, System.currentTimeMillis(), from != null ? from : MapWidget.middle(d));
+    }
+
+    static boolean mayMove(Context c) {
+        return ValueAnimator.areAnimatorsEnabled() && !c.getSystemService(PowerManager.class).isPowerSaveMode();
+    }
+
+    private static void count() {
+        boolean any = false;
+        for (Look l : looks) any |= l.visible;
+        there = !looks.isEmpty();
+        seen = any;
+    }
 
     final class Look extends Engine {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Runnable frame = this::frame;
-        private Radar radar = new Radar();
-        private boolean stale = true, visible, ready;
+        private static final int CHECK_MS = 1000;
+
+        private final Context c = RadarWallpaper.this;
+        private final RadarScene scene = new RadarScene(c);
+        private final Runnable frame = this::frame, watch = this::watch;
+        private final Choreographer.FrameCallback vsync = t -> onVsync();
+        private final BroadcastReceiver lock = new BroadcastReceiver() {   // the screen went off, or was unlocked
+            @Override public void onReceive(Context x, Intent i) { checked = 0; frame(); }
+        };
+        private RadarLook look = look(c);
+        private boolean stale = true, visible, ready, listens;
+        private boolean may, mayName;    // move; show names
+        private boolean named;           // the last picture had names
         private long since;              // it became visible
-        private int w, h;
-        private SweepGradient beam;
+        private long checked, drawn;
+        private float rate;
 
         @Override
         public void onCreate(SurfaceHolder s) {
             super.onCreate(s);
             looks.add(this);
-            if (!isPreview()) Radio.get(RadarWallpaper.this).hold();
+            count();
+            style(false);
+            if (!isPreview()) Radio.get(c).hold();
         }
 
         @Override
         public void onDestroy() {
             looks.remove(this);
-            main.removeCallbacks(frame);
-            if (!isPreview()) Radio.get(RadarWallpaper.this).hold();
+            count();
+            stop();
+            listen(false);
+            if (!isPreview()) Radio.get(c).hold();
             super.onDestroy();
+        }
+
+        void style(boolean done) {
+            look = look(c);
+            scene.look(look);
+            listen(hides());
+            again();
+            if (visible || named) frame();   // out of sight too: the last picture shows again before the next one
+            if (done && Build.VERSION.SDK_INT >= 27) notifyColorsChanged();
         }
 
         @Override
         public void onSurfaceChanged(SurfaceHolder s, int format, int width, int height) {
             super.onSurfaceChanged(s, format, width, height);
-            w = width;
-            h = height;
-            beam = new SweepGradient(0, 0, new int[]{0, 0, 0x8019D6C2}, new float[]{0, 0.8f, 1});
+            scene.size(width, height);
             ready = true;
+            rate = 0;
             frame();
         }
 
         @Override
         public void onSurfaceDestroyed(SurfaceHolder s) {
             ready = false;
-            main.removeCallbacks(frame);
+            stop();
             super.onSurfaceDestroyed(s);
         }
 
@@ -105,96 +184,141 @@ public class RadarWallpaper extends WallpaperService {
         @Override
         public void onVisibilityChanged(boolean now) {
             visible = now;
-            main.removeCallbacks(frame);
-            if (!now) return;
-            since = SystemClock.uptimeMillis();
+            count();
+            stop();
+            again();
+            if (!now) {
+                if (named && hides() && locked()) frame();   // whoever switches the screen on next may not know the code
+                return;
+            }
+            if (look.get(Choice.COLOR) == RadarLook.PHONE) scene.look(look);   // Android's colors may be others by now
             if (stale) load();
             frame();
         }
 
+        /** A tap on an empty spot of the home screen, after it came to rest: once more. */
         @Override
-        public WallpaperColors onComputeColors() {
-            return Build.VERSION.SDK_INT < 27 ? null
-                    : new WallpaperColors(Color.valueOf(0xFF000400), Color.valueOf(0xFF19D6C2), Color.valueOf(0xFFFFC857));
+        public Bundle onCommand(String what, int x, int y, int z, Bundle more, boolean answer) {
+            if (WallpaperManager.COMMAND_TAP.equals(what) && visible && look.moves() && !moves(SystemClock.uptimeMillis())) {
+                again();
+                frame();
+            }
+            return null;
         }
 
-        void stale() { stale = true; if (visible) load(); }
+        private void again() {
+            since = SystemClock.uptimeMillis();
+            checked = 0;
+        }
+
+        @Override
+        public WallpaperColors onComputeColors() {
+            if (Build.VERSION.SDK_INT < 27) return null;
+            int[] k = RadarScene.colors(c, look);
+            // Android makes the phone's own colors from the first one that is not gray. With "From phone" that must
+            // stay what it was when that was chosen, or the phone's colors would move on with every change.
+            int first = look.get(Choice.COLOR) == RadarLook.PHONE ? prefs(c).getInt(SEED, k[0]) : k[0];
+            if (Build.VERSION.SDK_INT >= 31)
+                return new WallpaperColors(Color.valueOf(0xFF000000 | first), Color.valueOf(0xFF000000 | k[1]), Color.valueOf(0xFF000000 | k[3]), WallpaperColors.HINT_SUPPORTS_DARK_THEME);
+            return new WallpaperColors(Color.valueOf(0xFF000000 | k[3]), Color.valueOf(0xFF000000 | k[0]), Color.valueOf(0xFF000000 | k[1]));
+        }
+
+        // ---- the nodes ----
+
+        void got(Radar r) {
+            if (r == null) { stale = true; if (visible) load(); return; }
+            stale = false;
+            scene.radar(r);
+            if (visible && !moves(SystemClock.uptimeMillis())) frame();
+        }
 
         private void load() {
             stale = false;
-            Context c = RadarWallpaper.this;
             MeshStore.get(c).work(() -> {
-                MeshData d = MeshStore.read(c);
-                double[] from = Here.of(c, d).at;
-                Radar r = Radar.of(d, System.currentTimeMillis(), from != null ? from : MapWidget.middle(d));
-                main.post(() -> { radar = r; if (visible && !sweeps()) frame(); });
+                Radar r = around(c, MeshStore.get(c).latest());
+                main.post(() -> { if (!stale) got(r); });
             });
         }
 
-        private boolean sweeps() {
-            return visible && SystemClock.uptimeMillis() - since < SWEEP_MS && ValueAnimator.areAnimatorsEnabled()
-                    && !getSystemService(PowerManager.class).isPowerSaveMode();
+        // ---- names, and who may read them ----
+
+        private boolean hides() { return look.is(Choice.NAMES) && look.is(Choice.LOCKED) && !isPreview(); }
+
+        private boolean locked() {
+            return !getSystemService(PowerManager.class).isInteractive() || getSystemService(KeyguardManager.class).isKeyguardLocked()
+                    || Build.VERSION.SDK_INT >= 34 && getWallpaperFlags() == WallpaperManager.FLAG_LOCK;
+        }
+
+        private void listen(boolean on) {
+            if (on == listens) return;
+            listens = on;
+            if (!on) { unregisterReceiver(lock); return; }
+            IntentFilter f = new IntentFilter(Intent.ACTION_USER_PRESENT);   // only Android can send these
+            f.addAction(Intent.ACTION_SCREEN_OFF);
+            registerReceiver(lock, f);
+        }
+
+        // ---- frames ----
+
+        private boolean moves(long now) { return visible && may && look.strength(now - since) > 0; }
+
+        private void stop() {
+            main.removeCallbacks(frame);
+            main.removeCallbacks(watch);
+            Choreographer.getInstance().removeFrameCallback(vsync);
+        }
+
+        private void onVsync() {
+            if (SystemClock.uptimeMillis() - drawn < 12) Choreographer.getInstance().postFrameCallback(vsync);   // a 120 Hz screen: every second time
+            else frame();
         }
 
         private void frame() {
-            main.removeCallbacks(frame);
+            stop();
             if (!ready) return;
-            boolean sweep = sweeps();
+            long now = SystemClock.uptimeMillis();
+            if (checked == 0 || now - checked >= CHECK_MS) {
+                checked = now;
+                may = mayMove(c);
+                mayName = look.is(Choice.NAMES) && !(hides() && locked());
+            }
+            boolean moves = moves(now);
+            pace(!moves ? 0 : look.is(Choice.SMOOTH) ? 60 : 20);
+            drawn = now;
             SurfaceHolder s = getSurfaceHolder();
             Canvas g = null;
             try {
                 g = s.lockHardwareCanvas();
-                if (g != null) draw(g, sweep ? (SystemClock.uptimeMillis() - since) % TURN_MS * 360f / TURN_MS : -1);
+                if (g != null) {
+                    scene.draw(g, look.turn(now - since), moves ? look.strength(now - since) : 0, mayName);
+                    if (named != mayName) Log.i(WidgetKit.TAG, "wallpaper: names " + (mayName ? "shown" : "hidden"));
+                    named = mayName;
+                }
             } catch (IllegalStateException | IllegalArgumentException ignored) {   // the surface is going away
             } finally {
                 if (g != null) try { s.unlockCanvasAndPost(g); } catch (IllegalStateException | IllegalArgumentException ignored) { }
             }
-            if (sweep) main.postDelayed(frame, FRAME_MS);
+            if (!moves) {
+                if (visible && mayName && hides()) main.postDelayed(watch, CHECK_MS);
+                return;
+            }
+            if (look.is(Choice.SMOOTH)) Choreographer.getInstance().postFrameCallback(vsync);
+            else main.postAtTime(frame, Math.max(now + 50, SystemClock.uptimeMillis() + 5));
         }
 
-        /** at: where the beam is, in degrees from north; negative without one. */
-        private void draw(Canvas g, float at) {
-            float dp = getResources().getDisplayMetrics().density, reach = Math.min(w, h) / 2f - 20 * dp;
-            g.drawColor(0xFF000400);
-            g.translate(w / 2f, h > w ? h * 0.45f : h / 2f);
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(Math.max(1, dp));
-            p.setColor(0x4019D6C2);
-            for (int k = 1; k <= 3; k++) g.drawCircle(0, 0, reach * k / 3, p);
-            g.drawLine(-reach, 0, reach, 0, p);
-            g.drawLine(0, -reach, 0, reach, p);
-            p.setColor(0xFF19D6C2);   // north
-            p.setStrokeWidth(3 * dp);
-            g.drawLine(0, -reach - 5 * dp, 0, -reach + 5 * dp, p);
-            p.setStyle(Paint.Style.FILL);
-            if (at >= 0) {
-                g.save();
-                g.rotate(at - 90);   // a gradient begins in the east
-                p.setColor(Color.WHITE);
-                p.setShader(beam);
-                g.drawCircle(0, 0, reach, p);
-                p.setShader(null);
-                g.restore();
-            }
-            p.setColor(0xFF19D6C2);
-            g.drawCircle(0, 0, 4 * dp, p);
-            for (int i = radar.dots.size() - 1; i >= 0; i--) {
-                Radar.Dot n = radar.dots.get(i);
-                double a = Math.toRadians(n.bearing), q = Radar.radius(n.km, radar.reach()) * reach;
-                float x = (float) (Math.sin(a) * q), y = (float) (-Math.cos(a) * q);
-                float age = at < 0 ? 0.4f : (float) ((at - n.bearing + 720) % 360) / 360;   // since the beam passed: 0 to 1
-                int color = n.fresh ? 0xFFC857 : 0x9DB5B1;
-                if (at >= 0 && age < 0.15f) {   // an echo
-                    p.setStyle(Paint.Style.STROKE);
-                    p.setStrokeWidth(1.5f * dp);
-                    p.setColor((int) (160 * (1 - age / 0.15f)) << 24 | color);
-                    g.drawCircle(x, y, (5 + 80 * age) * dp, p);
-                }
-                p.setStyle(n.fresh ? Paint.Style.FILL : Paint.Style.STROKE);
-                p.setStrokeWidth(2 * dp);
-                p.setColor((int) (110 + 145 * (1 - age) * (1 - age)) << 24 | color);
-                g.drawCircle(x, y, (n.fresh ? 5 : 4) * dp, p);
-            }
+        /** At rest with names: the phone can be locked while its screen stays on, and then nothing else tells it. */
+        private void watch() {
+            if (!locked()) { main.postDelayed(watch, CHECK_MS); return; }
+            checked = 0;
+            frame();
+        }
+
+        /** Tells Android how many frames come, so that a fast screen need not stay fast for them. 0: none. */
+        private void pace(float fps) {
+            if (Build.VERSION.SDK_INT < 30 || fps == rate) return;
+            rate = fps;
+            try { getSurfaceHolder().getSurface().setFrameRate(fps, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT); }
+            catch (IllegalStateException | IllegalArgumentException ignored) { }
         }
     }
 }

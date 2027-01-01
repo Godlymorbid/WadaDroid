@@ -28,6 +28,7 @@ abstract class WidgetBase extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+        WidgetKit.counted();
         Radio.tick();
         later(c, m, ids);
     }
@@ -48,10 +49,10 @@ abstract class WidgetBase extends AppWidgetProvider {
 
     /** The first one of its kind arrived, or the last one left: that decides whether the radio is kept. */
     @Override
-    public void onEnabled(Context c) { Radio.get(c).hold(); }
+    public void onEnabled(Context c) { WidgetKit.counted(); Radio.get(c).hold(); }
 
     @Override
-    public void onDisabled(Context c) { Radio.get(c).hold(); }
+    public void onDisabled(Context c) { WidgetKit.counted(); Radio.get(c).hold(); }
 
     @Override
     public void onDeleted(Context c, int[] ids) {

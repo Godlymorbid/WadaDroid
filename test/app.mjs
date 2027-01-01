@@ -36,6 +36,16 @@ must('setup can be skipped', await leave('Skip'));
 
 check('an ordinary link still works', await js(`(()=>{const a=document.createElement('a'); a.href='#x'; a.click(); return location.hash==='#x'})()`));
 
+// Loaded early by index.html, which must name the same version as app.js does: or they come twice.
+const engine = await js(`performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/wadamesh\\.(js|wasm)/.test(n)).map(n=>n.split('/').pop())`);
+check('the engine is loaded once', engine.length === 2, engine.join(' '));
+
+// frames: few while nothing happens, all of them as soon as something may
+const rate = async ms => { const a = await js('wadamesh.stats.frames'), t = Date.now(); await sleep(ms); return (await js('wadamesh.stats.frames') - a) * 1000 / (Date.now() - t); };
+await sleep(3000);
+const idle = await rate(4000); await js(`window.dispatchEvent(new Event('focus'))`); const awake = await rate(700);
+check('it rests while nothing happens, and wakes at once', idle < 22 && awake > idle * 1.5, `${idle.toFixed(0)} and ${awake.toFixed(0)} frames a second`);
+
 // Back
 await back(); check('Back at the start stays', here());
 await sleep(3200);

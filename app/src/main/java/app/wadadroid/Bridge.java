@@ -31,6 +31,7 @@ class Bridge {
     private final Radio radio;
     private final MeshStore mesh;
     private boolean gone;   // destroyed: a call already on its way must not open a link again
+    volatile boolean wifi;  // a radio is connected over Wi-Fi
     private int page = 0;   // bumped on reload, so late answers never reach a new page
 
     Bridge(MainActivity activity, WebView web) {
@@ -102,7 +103,7 @@ class Bridge {
     // ---- for the widgets: a Wi-Fi link lives in the page, so the page says what passes ----
 
     @JavascriptInterface
-    public void wsLink(boolean up) { if (up) mesh.up(MeshStore.WS); else mesh.down(MeshStore.WS); }
+    public void wsLink(boolean up) { wifi = up; if (up) mesh.up(MeshStore.WS); else mesh.down(MeshStore.WS); }
 
     @JavascriptInterface
     public void wsData(boolean toRadio, String data) {
@@ -159,7 +160,7 @@ class Bridge {
                 case "serialClose": radio.closedByPage(); r.ok(""); break;
                 case "keep": radio.setKeeps(arg.equals("on")); break;
                 case "widgets": WidgetPins.show(activity); break;
-                case "wallpaper": if (!RadarWallpaper.offer(activity)) say(activity.getString(R.string.wall_none)); break;
+                case "wallpaper": activity.startActivity(new Intent(activity, RadarSetup.class)); break;
                 case "idleBack": activity.nothingToGoBackTo(); break;
                 case "rotate": activity.setRotates(arg.equals("on")); break;
                 case "maps": new MapsScreen(activity).show(); break;
@@ -194,6 +195,7 @@ class Bridge {
     /** The page (re)loads. Its link over Bluetooth or USB waits for the new one. */
     void reset() {
         page++;
+        wifi = false;
         radio.pageGone(this);
         mesh.down(MeshStore.WS);
     }

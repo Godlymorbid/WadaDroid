@@ -8,6 +8,38 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 public class RadarTest {
+    private static RadarLook look(Object... pairs) {
+        java.util.Map<String, Object> m = new java.util.HashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) m.put((String) pairs[i], pairs[i + 1]);
+        return RadarLook.of(m);
+    }
+
+    @Test public void wallpaperIsAsUsualUnlessChosen() {
+        RadarLook l = look("COLOR", 99, "SIZE", "big", "HUE", -1);   // what no version of the app would save
+        for (RadarLook.Choice c : RadarLook.Choice.values()) assertEquals(c.name(), c.usual, l.get(c));
+        assertFalse(l.is(RadarLook.Choice.NAMES));
+        assertEquals(2, look("NAMES", 2).get(RadarLook.Choice.NAMES));
+    }
+
+    @Test public void wallpaperMovesForAsLongAsChosen() {
+        assertTrue(look().strength(0) > 0);
+        assertEquals(1, look().strength(30000), 0);
+        assertEquals(0, look().strength(60000), 0);
+        assertEquals(1, look("LASTS", 3).strength(86400000L * 30), 0);
+        assertEquals(0, look("MOVE", RadarLook.STILL).strength(1000), 0);
+        assertEquals(0.5f, look("SPEED", 2).turn(6000), 0.001f);
+    }
+
+    @Test public void beamAndWavePassANodeOnce() {
+        assertEquals(0, RadarLook.since(RadarLook.SWEEP, 0.25f, 90, 1), 0.001f);
+        assertEquals(0.5f, RadarLook.since(RadarLook.SWEEP, 0.25f, 270, 1), 0.001f);
+        assertEquals(0.1f, RadarLook.since(RadarLook.PULSE, 0.59f, 0, 0.5f), 0.001f);
+        for (int move = 0; move < 3; move++) for (float t = 0; t < 1; t += 0.05f) {
+            float s = RadarLook.since(move, t, 359.9f, 1);
+            assertTrue(s >= 0 && s < 1);
+        }
+    }
+
     private static final long NOW = 1790000000000L, HOUR = 3600000L;
     private final MeshData d = new MeshData();
 

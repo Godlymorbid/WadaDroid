@@ -34,6 +34,8 @@ public class MapWidget extends WidgetBase {
     private static volatile LocalSite online;                            // the way to the internet while the app is in sight
     private static final Map<String, Long> tried = new HashMap<>();      // the store's thread only, like all drawing
     private static boolean fetching;
+    private static Bitmap ground;                                        // the last map without its nodes, which change far more often
+    private static String groundIs = "";
 
     @Override int shows() { return MeshData.NODES; }
     @Override int title() { return R.string.w_map; }
@@ -112,12 +114,16 @@ public class MapWidget extends WidgetBase {
         g.drawColor(0xFF000400);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         int side = 1 << look.zoom;
-        for (int x = (int) Math.floor(look.left / look.tile); x * look.tile < look.left + w; x++)
+        String is = look.zoom + " " + look.left + " " + look.top + " " + w + " " + h;
+        boolean same = is.equals(groundIs);
+        if (same) { g.drawBitmap(ground, 0, 0, null); map[0] = true; }
+        else for (int x = (int) Math.floor(look.left / look.tile); x * look.tile < look.left + w; x++)
             for (int y = Math.max(0, (int) Math.floor(look.top / look.tile)); y < side && y * look.tile < look.top + h; y++) {
                 RectF to = new RectF((float) (x * look.tile - look.left), (float) (y * look.tile - look.top),
                         (float) ((x + 1) * look.tile - look.left), (float) ((y + 1) * look.tile - look.top));
                 map[0] |= tile(c, g, p, look.zoom, Math.floorMod(x, side), y, to, missing);
             }
+        if (!same && map[0] && missing.isEmpty()) { ground = b.copy(Bitmap.Config.ARGB_8888, false); groundIs = is; }
         if (map[0]) g.drawColor(0x59000400);   // so that the nodes stand out
         for (int i = r.dots.size() - 1; i >= 0; i--) {
             Radar.Dot n = r.dots.get(i);
@@ -166,5 +172,8 @@ public class MapWidget extends WidgetBase {
     }
 
     /** The user added or removed a map file. */
-    static void mapsChanged() { synchronized (MapWidget.class) { maps = null; } }
+    static void mapsChanged(Context c) {
+        synchronized (MapWidget.class) { maps = null; }
+        MeshStore.get(c).work(() -> { ground = null; groundIs = ""; });
+    }
 }

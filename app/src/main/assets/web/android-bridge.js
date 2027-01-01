@@ -25,6 +25,66 @@
     return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
   }
 
+  // ---- frames: wadamesh asks for the next one all the time, also when nothing on the screen changes,
+  // and that keeps the phone's processor and screen busy. When nobody has touched it, nothing came in
+  // and nothing was drawn for a moment it gets 8 a second; what moves by itself, such as its screen
+  // saver, gets 20. Whatever may change the picture calls wake(). ---
+  var wake = (function () {
+    var IDLE = 120, CALM = 45;   // ms between frames
+    var CALM_AFTER = 8000;
+    var real = window.requestAnimationFrame.bind(window);
+    var due = [], now = [], nextId = 1, asked = false, timer = 0, ranAt = -1e9, frameAt = -1e9;
+    var until = 0, busy = 0, touched = performance.now(), fingers = {}, drawn = 0, drawnAt = -1e9;
+    function plan() {
+      if (asked || !due.length) return;
+      var t = performance.now();
+      clearTimeout(timer); timer = 0;
+      if (Object.keys(fingers).length || t < busy || t - touched < CALM_AFTER && t < until) { ask(); return; }
+      var rest = ranAt + (t < until ? CALM : IDLE) - t - 4;   // the next frame of the screen is a few ms away
+      if (rest > 1) timer = setTimeout(ask, rest); else ask();
+    }
+    function ask() { timer = 0; asked = true; real(run); }
+    function run(t) {
+      asked = false;
+      if (t - frameAt < 10) { ask(); return; }   // a screen that can do 120: every second time
+      frameAt = t;
+      ranAt = performance.now();
+      now = due; due = [];
+      for (var i = 0; i < now.length; i++) if (now[i].fn) try { now[i].fn(t); } catch (e) { later(e); }
+      now = [];
+      look();
+      plan();
+    }
+    function later(e) { setTimeout(function () { throw e; }, 0); }
+    function look() {
+      var w = window.wadamesh, t = performance.now();
+      if (!w || !w.running()) { touched = t; until = t + 3000; return; }   // it starts
+      if (w.stats.presents === drawn) return;
+      // The clock changes once in a while; what moves is drawn again within a few frames.
+      until = Math.max(until, t + (t - drawnAt < 260 ? 300 : 70));
+      drawn = w.stats.presents; drawnAt = t;
+    }
+    window.requestAnimationFrame = function (fn) { due.push({ id: nextId, fn: fn }); plan(); return nextId++; };
+    window.cancelAnimationFrame = function (id) { due.concat(now).forEach(function (d) { if (d.id === id) d.fn = null; }); };
+    function wake(ms) { until = Math.max(until, performance.now() + (ms || 1000)); plan(); }
+    // The radio answered, or a download is there: wadamesh asks for the next part in its next frame.
+    wake.data = function () { busy = performance.now() + 250; wake(); };
+    ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'keydown', 'keyup', 'input', 'wheel', 'focus', 'resize', 'visibilitychange'].forEach(function (type) {
+      window.addEventListener(type, function (e) {
+        if (type === 'pointerdown') fingers[e.pointerId] = 1;   // held down: something may come of it any moment
+        if (type === 'pointerup' || type === 'pointercancel' || type === 'visibilitychange') { if (e.pointerId === undefined) fingers = {}; else delete fingers[e.pointerId]; }
+        touched = performance.now();
+        wake();
+      }, { capture: true, passive: true });
+    });
+    var send = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function () {
+      this.addEventListener('loadend', wake.data);
+      return send.apply(this, arguments);
+    };
+    return wake;
+  })();
+
   // ---- calls: each gets an id; Java answers with WadaBridge.done(id, ok, value) ----
   var nextId = 1, calls = {};
   function call(op, arg) {
@@ -51,6 +111,7 @@
     done: function (id, ok, value) {
       var c = calls[id];
       if (!c) return;
+      wake.data();
       delete calls[id];
       if (ok) { c.resolve(value); return; }
       var p = value.charAt(0) === '{' ? JSON.parse(value) : null;   // LinkProblem.java
@@ -60,26 +121,29 @@
     },
     bleData: function (s) {
       if (!bleTx) return;
+      wake.data();
       var b = unb64(s);
       bleTx.value = new DataView(b.buffer);
       bleTx.dispatchEvent(new Event('characteristicvaluechanged'));
     },
     bleLost: function () {
+      wake();
       var d = bleDev;
       bleDev = null; bleTx = null;
       if (d) { d.gatt.connected = false; d.dispatchEvent(new Event('gattserverdisconnected')); }
     },
-    serialData: function (s) { if (serialRx) serialRx.enqueue(unb64(s)); },
+    serialData: function (s) { wake.data(); if (serialRx) serialRx.enqueue(unb64(s)); },
     serialLost: function (why) {
+      wake();
       var c = serialRx;
       serialRx = null; serialPort = null;
       if (c) { try { c.error(new Error(why || 'USB device lost')); } catch (e) {} }
     },
     linkProblem: function (p) { if (!p) unwanted = ''; problem(p); },   // null: over
     serialAttached: function () { serial.dispatchEvent(new Event('connect')); },
-    back: function () { goBack(); },
+    back: function () { wake(); goBack(); },
     internet: function (there) { setInternet(there); },
-    keyboard: function (height, ms) { keyboardIs(height, ms); },   // in CSS pixels; Android 11+
+    keyboard: function (height, ms) { wake(); keyboardIs(height, ms); },   // in CSS pixels; Android 11+
   };
 
   // ---- what is wrong with the Bluetooth link, and a button that helps. wadamesh shows no reason
@@ -537,6 +601,7 @@
     N.wifiFor(host);
     var mine = ++sockets, s = protocols === undefined ? new RealSocket(url) : new RealSocket(url, protocols);
     s.addEventListener('close', function () { if (mine === sockets) N.wifiFor(''); });
+    ['open', 'message', 'close'].forEach(function (type) { s.addEventListener(type, wake.data); });
     if (isChosen(url)) tellWidgets(s);
     return s;
   };
