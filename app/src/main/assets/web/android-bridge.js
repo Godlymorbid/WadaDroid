@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// WadaDroid: gives the unmodified wadamesh page the browser features Android's WebView
+// WadaDroid: gives the wadamesh page the browser features Android's WebView
 // lacks. Web Bluetooth and Web Serial are backed by the native code in Bridge.java,
 // and blob downloads are handed to Android's "save file" screen.
 //

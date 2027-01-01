@@ -30,8 +30,10 @@ check('fetched from the radio by the app itself', radio.asked.includes(10) && !r
 
 const pid = sh('shell', 'pidof app.wadadroid');
 sh('shell', 'input keyevent APP_SWITCH'); await sleep(2500); shot('r-recents');
-sh('shell', 'input swipe 540 1200 540 100 200'); await sleep(2500);
-check('swiped away', !sh('shell', 'dumpsys activity activities').includes('app.wadadroid/.MainActivity'));
+const task = () => sh('shell', 'am stack list').match(/taskId=(\d+): app\.wadadroid\/app\.wadadroid\.MainActivity/)?.[1];
+sh('shell', 'input swipe 540 1200 540 100 200'); await sleep(2000); sh('shell', 'input keyevent HOME'); await sleep(1500);
+if (task()) { console.log('      the launcher ignored the swipe: Android removes the task'); sh('shell', 'am stack remove ' + task()); sh('shell', 'input keyevent HOME'); await sleep(2500); }
+must('swiped away', !task());
 check('the radio is still kept', radio.linked && service(), `${pid} -> ${sh('shell', 'pidof app.wadadroid || true')}`);
 await home(); radio.post('Ana: third swiped away');
 check('and messages still arrive', await shows(/third swiped away/, 20000));

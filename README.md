@@ -27,7 +27,7 @@ MeshCore projects.
 ## What you get
 
 - Chats, contacts, channels, map and settings, as on a wadamesh device
-- The wadamesh Store: Lua tools such as Packet Log, Link Meter, Mesh Links and Waypoints
+- The Store: Lua tools such as Packet Log, Link Meter, Mesh Links and Waypoints
 - Bluetooth, USB (OTG cable) and Wi-Fi links to the radio, in one app
 - **Made to work offline**: messages, contacts and every piece of map you have looked at stay on the phone, and the
   app knows a Wi-Fi without internet from one with it
@@ -44,7 +44,7 @@ MeshCore projects.
   - **Weather**: from weather posts heard on a mesh channel, from an internet forecast, or both
 - **Radar live wallpaper**: **⋯ > Radar wallpaper**. It shows no names, and turns only while you can see it
 - **Stays connected for your widgets**: while you use one that shows your mesh, or the radar wallpaper, the app keeps the Bluetooth or USB link when you leave it,
-  connects again when the radio is back in range, and keeps messages for wadamesh. Android shows a quiet notification for
+  connects again when the radio is back in range, and keeps messages until you open the app. Android shows a quiet notification for
   this, with a Stop button. Turn it on or off with **⋯ > Stay connected**
 
 ## Install
@@ -66,7 +66,7 @@ it is using the radio.
 - There are no notifications for messages.
 - With standard MeshCore firmware, waiting messages go to whichever app syncs first.
 - Widgets show what the radio last heard while it was connected, with the time. **Over Wi-Fi they are updated only while
-  the app is open**: wadamesh lets go of the radio about 15 seconds after you leave it.
+  the app is open**: it lets go of the radio about 15 seconds after you leave it.
 - Staying connected uses some battery in the phone and keeps other apps from using the radio. Press Stop in the
   notification first if you want to use the MeshCore app.
 - After a restart of the phone, a Bluetooth radio is found again by itself if it is paired. One that needs no PIN may have
@@ -83,20 +83,20 @@ it is using the radio.
 
 WadaDroid has no analytics and no servers of its own. The Store and map tiles come from
 `app.wadamesh.com`, which sees your IP address, the map areas you open and, if you add the map widget, the area
-around your nodes, or around where your phone last was if your radio has no position. Your location is used only after you allow it. It is sent to the radio only if you turn on sharing in wadamesh's settings.
+around your nodes, or around where your phone last was if your radio has no position. Your location is used only after you allow it. It is sent to the radio only if you turn on sharing in the app's settings.
 Tools you install from the Store may contact other services.
 
 Map pieces, heights and Store files are kept on the phone (up to 200 MB, the oldest go first); clear them under
 **⋯ > Offline maps**. Map files you add are never sent anywhere.
 
 For the widgets the app keeps a copy of the last messages, the nodes and the status of each radio you connect, in its
-own storage on the phone. Messages that arrive while the app is not in sight wait there for wadamesh too.
+own storage on the phone. Messages that arrive while the app is not in sight wait there too.
 If you allowed WadaDroid to use your location (for the map, the weather, or the Bluetooth search on Android 11 and
 older), the radar, map and followed node may use the place where the app was last open. That
 position is kept on the phone and not sent, but the map widget gets the map pieces around it.
 Channel keys, PINs and passwords are not kept. Anyone who sees your home screen can read the messages and chat widgets;
-their setup (tap the time in the widget) can hide what the messages say. Deleting a chat in wadamesh does not delete it from this copy:
-use **⋯ > Add a widget > Clear their messages**. Messages that still wait for wadamesh are kept: they go when you next open
+their setup (tap the time in the widget) can hide what the messages say. Deleting a chat in the app does not delete it from this copy:
+use **⋯ > Add a widget > Clear their messages**. Messages the app has not shown yet are kept: they go when you next open
 the app with that radio.
 
 The weather widget uses the internet only if you turn on the forecast and choose a place. It then sends that place,
@@ -105,8 +105,8 @@ same service. Your phone's location is asked for only when you tap "Where this p
 
 ## How it works
 
-The app is a WebView showing wadamesh's own web build, bundled unmodified in
-`app/src/main/assets/web`. Android's WebView has no Web Bluetooth or Web Serial, so
+The app is a WebView showing wadamesh's own web build, bundled in
+`app/src/main/assets/web` with only the name changed (see [License and sources](#license-and-sources)). Android's WebView has no Web Bluetooth or Web Serial, so
 `android-bridge.js` provides the parts wadamesh uses, backed by Java:
 
 | File | Does |
@@ -148,9 +148,10 @@ node test/widgets.mjs path/to/adb
 node test/radio.mjs path/to/adb
 node test/looks.mjs path/to/adb [screenshot folder]
 node test/wallpaper.mjs path/to/adb
+node test/name.mjs path/to/adb
 ```
 
-The last three bring their own radio (`test/softradio.mjs`) and need no mock node. Several tests empty the emulator's home screen.
+`radio`, `looks` and `wallpaper` bring their own radio (`test/softradio.mjs`) and need no mock node, and `name` needs none either. Several tests empty the emulator's home screen.
 
 `gradle testDebugUnitTest` runs the rest, without a phone.
 
@@ -165,6 +166,8 @@ GPL-3.0-or-later, see [LICENSE](LICENSE).
   2026-12-31 (page build `2711c8949890`). Source: https://github.com/ALLFATHER-BV/wadamesh, folder
   `web/`; its main branch was at `4f1e4f950e9eb258020d9e3113594d52279e58b4` that day. In
   `index.html`, web fonts and analytics were removed, a few labels changed and the bridge added.
+  On 2027-01-01 the name shown in `app.js`, `nt/wadamesh.wasm`, the marks' labels and the manifest was changed to
+  WadaDroid: `node tools/rename.mjs` makes that change to the first two in a fresh copy, and `Names.java` makes it in downloaded languages.
   wadamesh's third-party notices are in [NOTICE-wadamesh](NOTICE-wadamesh).
 - **usb-serial-for-android** (MIT, © Google Inc. and mike wakerly)
 - **Weather data by [Open-Meteo.com](https://open-meteo.com/)**, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),

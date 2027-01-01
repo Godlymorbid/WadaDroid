@@ -89,7 +89,7 @@ class LocalSite {
         else return error(404, "Not Found");
 
         byte[] kept = changes ? null : tile.matches() ? tile(tile.group(1)) : saved.get(name);
-        if (kept != null) return reply(type(name), new ByteArrayInputStream(kept));
+        if (kept != null) return reply(name, kept);
         Network n = net.usable();
         int code = 504;
         if (n != null) {
@@ -100,7 +100,7 @@ class LocalSite {
                 if (code == 200) {
                     // Half a tile would be drawn as one, now and every time after.
                     if (!name.endsWith(".jpg") || Jpeg.isTile(body[0])) saved.put(name, body[0]);
-                    return reply(type(name), new ByteArrayInputStream(body[0]));
+                    return reply(name, body[0]);
                 }
             } catch (IOException e) {
                 net.failed(n);
@@ -108,7 +108,12 @@ class LocalSite {
             }
         }
         kept = changes ? saved.get(name) : null;
-        return kept != null ? reply(type(name), new ByteArrayInputStream(kept)) : error(code, code == 504 ? "Offline" : "Upstream");
+        return kept != null ? reply(name, kept) : error(code, code == 504 ? "Offline" : "Upstream");
+    }
+
+    /** What came from the internet is kept as it was; only the page sees this app's name in it. */
+    private static WebResourceResponse reply(String name, byte[] body) {
+        return reply(type(name), new ByteArrayInputStream(name.endsWith(".lang") ? Names.inLanguage(body) : body));
     }
 
     /** A map tile that is on this phone ("12/3423/1763.jpg", "topo/..."), or null. */

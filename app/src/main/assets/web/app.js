@@ -1,3 +1,4 @@
+// Changed for WadaDroid by tools/rename.mjs: the name in the messages people see.
 // wadamesh in the browser: the page side of web/platform/web_main.cpp.
 //
 //  - checks the page is cross-origin isolated (the build uses wasm threads, which need
@@ -866,13 +867,13 @@
       kind: 'wadamesh-browser-backup', version: 1, backend: choice ? choice.kind : 'demo', node: choice ? (choice.name || '') : '',
       dataDir: dataDir, created: new Date().toISOString(), build: BUILD, files: files.length }, null, 1)) });
     var day = new Date().toISOString().slice(0, 10);
-    download(tarFiles(files), 'wadamesh-browser-' + who.replace(/[^A-Za-z0-9_-]+/g, '-') + '-' + day + '.tar', 'application/x-tar');
+    download(tarFiles(files), 'WadaDroid-' + who.replace(/[^A-Za-z0-9_-]+/g, '-') + '-' + day + '.tar', 'application/x-tar');
     toast('Saved ' + (files.length - 1) + ' files. Restore them from this menu in any browser.');
   }
   function restoreBrowser(bytes, fname) {
     var files = untar(bytes), mark = null;
     files.forEach(function (f) { if (f.path === TAR_MARK) { try { mark = JSON.parse(new TextDecoder().decode(f.data)); } catch (e) {} } });
-    if (!mark || mark.kind !== 'wadamesh-browser-backup') { toast(fname + ' is not a wadamesh browser backup.'); return; }
+    if (!mark || mark.kind !== 'wadamesh-browser-backup') { toast(fname + ' is not a WadaDroid backup.'); return; }
     var into = choice ? 'your node\'s data in this browser' : 'the demo';
     if (!confirm('Restore ' + fname + '? It replaces ' + into + ' (messages, contacts, settings, apps), then restarts.')) return;
     if (!M || !M.FS) return;
@@ -907,7 +908,7 @@
 
   // ---- boot --------------------------------------------------------------------------------
   if (typeof WebAssembly !== 'object') {
-    fatal('This browser cannot run wadamesh', 'It needs WebAssembly. Any current Chrome, Edge, Firefox or Safari has it.');
+    fatal('This phone cannot run WadaDroid', 'It needs WebAssembly. Any current Chrome, Edge, Firefox or Safari has it.');
     return;
   }
   // Two bundles (WEB_BUILD.md "Two copies"): with cross-origin isolation (https, or a
@@ -919,11 +920,11 @@
   var devHost = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   function cannotLoad() {
     if (devHost) {
-      fatal('Could not load wadamesh', 'The ' + (isolated ? 'threaded' : 'no-threads') + ' bundle (<code>' + BUNDLE +
+      fatal('Could not load WadaDroid', 'The ' + (isolated ? 'threaded' : 'no-threads') + ' bundle (<code>' + BUNDLE +
         'wadamesh.js</code>) did not load. <code>web/build.sh web</code> builds both; <code>web/build.sh serve</code> serves ' +
         'the no-threads one at <code>nt/</code>.', true);
     } else {
-      fatal('wadamesh could not start here', 'This browser blocks something the web client needs. Try a current ' +
+      fatal('WadaDroid could not start here', 'This browser blocks something the web client needs. Try a current ' +
         'Chrome, Edge, Firefox or Safari.', true);
     }
   }
@@ -982,7 +983,7 @@
     load();
   }
 
-  setStatus('Loading wadamesh', '', true);
+  setStatus('Loading WadaDroid', '', true);
   var script = document.createElement('script');
   script.src = BUNDLE + 'wadamesh.js?v=' + BUILD;
   script.onerror = cannotLoad;
@@ -1008,7 +1009,7 @@
         window.addEventListener('offline', online);
       },
       onAbort: function (what) {
-        fatal('wadamesh stopped', 'Something went wrong: <code>' + String(what).replace(/</g, '&lt;') + '</code>', true);
+        fatal('WadaDroid stopped', 'Something went wrong: <code>' + String(what).replace(/</g, '&lt;') + '</code>', true);
       },
       wadaPresent: present,
       wadaSize: [W, H],
@@ -1034,7 +1035,7 @@
       },
     };
     createWadamesh(Mod).then(function (m) { M = m; }, function (e) {
-      fatal('wadamesh could not start', String(e).replace(/</g, '&lt;'), true);
+      fatal('WadaDroid could not start', String(e).replace(/</g, '&lt;'), true);
     });
     // The module's own functions are reachable once its runtime is up (main runs then).
     M = Mod;
