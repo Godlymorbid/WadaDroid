@@ -121,6 +121,14 @@ class LocalSite {
         return z > 22 || x >= 1 << z || y >= 1 << z ? null : maps.tile(z, x, y);
     }
 
+    static final int GOT = 0, REFUSED = 1, NO_INTERNET = 2;
+
+    /** Gets a street map tile from the internet and keeps it. Not on the main thread. */
+    int fetchTile(String name) {
+        int code = remote("/tiles/" + name, "/tiles/" + name).getStatusCode();
+        return saved.has("tiles/" + name) ? GOT : code == 504 ? NO_INTERNET : REFUSED;
+    }
+
     static boolean isTileName(String name) { return TILE.matcher("/tiles/" + name).matches(); }
 
     /** The whole body, or an exception: a connection that crawls is no better than none. */

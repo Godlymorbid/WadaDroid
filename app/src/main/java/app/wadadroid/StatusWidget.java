@@ -13,6 +13,10 @@ public class StatusWidget extends WidgetBase {
     private static final SizeF[] SIZES = {new SizeF(100, 40), new SizeF(100, 84)};
     private static final long HOUR = 3600000L;
 
+    @Override int shows() { return MeshData.NODES | MeshData.STATUS; }
+    @Override int title() { return R.string.w_status; }
+    @Override int about() { return R.string.w_status_about; }
+
     @Override
     void draw(Context c, AppWidgetManager m, int id, MeshData d) {
         boolean none = d.key.isEmpty();
@@ -27,10 +31,12 @@ public class StatusWidget extends WidgetBase {
         int n = d.heardSince(d.knownAt(System.currentTimeMillis()) - 24 * HOUR);
         String heard = none ? "" : c.getResources().getQuantityString(R.plurals.w_heard, n, n);
         String power = battery;
+        // One line in the smallest: a dot while connected, else when it was last heard.
+        String small = (MeshStore.linked() ? c.getString(R.string.w_connected_short) : WidgetKit.time(c, d.lastData)) + (sameTime ? " \u00b7 " + percent + "%" : "");
         WidgetKit.push(m, id, WidgetKit.sized(m, id, SIZES, i -> {
             RemoteViews v = new RemoteViews(c.getPackageName(), i == 0 ? R.layout.w_status : R.layout.w_status_tall);
             v.setTextViewText(R.id.name, d.name.isEmpty() ? c.getString(R.string.w_status) : d.name);
-            v.setTextViewText(R.id.state, i > 0 || none ? state : sameTime ? asOf + ", " + percent + "%" : asOf);
+            v.setTextViewText(R.id.state, i > 0 ? state : none ? c.getString(R.string.w_open_short) : small);
             if (i > 0) {
                 v.setTextViewText(R.id.battery, power);
                 v.setTextViewText(R.id.heard, heard);

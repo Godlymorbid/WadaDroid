@@ -5,7 +5,6 @@ import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.view.View;
@@ -19,12 +18,11 @@ public class MessagesWidget extends WidgetBase {
 
     static void hideText(Context c, int id, boolean hide) { WidgetKit.prefs(c).edit().putBoolean("hide " + id, hide).apply(); }
 
-    @Override
-    public void onDeleted(Context c, int[] ids) {
-        SharedPreferences.Editor e = WidgetKit.prefs(c).edit();
-        for (int id : ids) e.remove("hide " + id);
-        e.apply();
-    }
+    @Override int shows() { return MeshData.MESSAGES; }
+    @Override int title() { return R.string.w_messages; }
+    @Override int about() { return R.string.w_messages_about; }
+    @Override Class<?> setup() { return MessagesSetup.class; }
+    @Override String[] remembers() { return new String[]{"hide "}; }
 
     static int count(MeshData d) { return Math.min(MAX, d.messages.size()); }
 
@@ -56,10 +54,7 @@ public class MessagesWidget extends WidgetBase {
         v.setOnClickPendingIntent(R.id.title, open);
         v.setOnClickPendingIntent(R.id.empty, open);
         // Added from inside the app its setup was not shown, and older home screens never offer it: the time opens it.
-        v.setOnClickPendingIntent(R.id.asof, PendingIntent.getActivity(c, id, new Intent(c, MessagesSetup.class)
-                .setAction(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK),
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        v.setOnClickPendingIntent(R.id.asof, WidgetKit.openSetup(c, MessagesSetup.class, id));
         v.setEmptyView(R.id.list, R.id.empty);
         // The one that must be mutable: each row's own intent is merged into it. So it names its target.
         v.setPendingIntentTemplate(R.id.list, PendingIntent.getActivity(c, 4,

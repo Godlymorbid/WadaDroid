@@ -201,7 +201,7 @@ public class MainActivity extends Activity {
         }
         @Override
         public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
-            bridge.reset();   // a reload starts over: drop the old page's radio link
+            bridge.reset();
         }
         @Override
         public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
@@ -313,6 +313,11 @@ public class MainActivity extends Activity {
         if (web != null && UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(i.getAction())) bridge.usbAttached();
     }
 
+    /** Without it the app works the same, but Android hides what keeps it running. */
+    void askNotifications() {
+        if (Build.VERSION.SDK_INT >= 33) ask(new String[]{Manifest.permission.POST_NOTIFICATIONS}, ok -> { });
+    }
+
     private void restart() {
         restartWeb = false;
         loaded = false;
@@ -325,14 +330,23 @@ public class MainActivity extends Activity {
         super.onStart();
         started = true;
         if (restartWeb) restart();
-        else if (web != null) bridge.visible(true);
+        MapWidget.online(site);
+        Radio.get(this).visible(true);
         MeshStore.get(this).flush();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean has) {
+        super.onWindowFocusChanged(has);
+        if (has) WidgetPins.front(this);
     }
 
     @Override
     protected void onStop() {
         started = false;
-        if (web != null) bridge.visible(false);
+        MapWidget.online(null);
+        Radio.get(this).visible(false);
+        Here.note(this);
         MeshStore.get(this).flush();   // the home screen is about to show
         super.onStop();
     }

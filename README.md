@@ -17,11 +17,12 @@ or paste `https://github.com/Godlymorbid/WadaDroid` into its **Add App** screen.
 **Unofficial.** WadaDroid is a community app. It is not made or endorsed by the wadamesh or
 MeshCore projects.
 
-> **Early version (0.2.0).** Wi-Fi was tested end to end against wadamesh's mock node in an
-> emulator. The native Bluetooth and USB code has **not been tried on a real radio yet**.
+> **Early version (0.3.0).** Wi-Fi was tested end to end against wadamesh's mock node, and staying
+> connected in the background against a radio in software, both in an emulator. Bluetooth has connected to a
+> real radio, but its background use and USB have **hardly been tried on real hardware yet**.
 > Please report what works and what doesn't.
 
-<img src="docs/chat.png" width="260" alt="A chat in WadaDroid"> <img src="docs/store.png" width="260" alt="Network tools in the Store"> <img src="docs/widgets.png" width="260" alt="The widgets on a home screen">
+<img src="docs/chat.png" width="260" alt="A chat in WadaDroid"> <img src="docs/store.png" width="260" alt="Network tools in the Store"> <img src="docs/widgets.png" width="260" alt="The widgets on a home screen"> <img src="docs/wallpaper.png" width="260" alt="The radar live wallpaper">
 
 ## What you get
 
@@ -32,12 +33,19 @@ MeshCore projects.
   app knows a Wi-Fi without internet from one with it
 - **Offline map files** (`.mbtiles`, `.pmtiles` or a `.zip` of tiles, with pictures inside, not vectors):
   **⋯ > Offline maps**
-- **Home-screen widgets** that work without internet: mesh radar, weather, recent messages and radio status.
-  Add them from **⋯ > Add a widget**, or touch and hold the home screen
+- **Eleven home-screen widgets** that work without internet. Add them from **⋯ > Add a widget**, or touch and hold the
+  home screen: mesh radar, mesh map, heard last, signal, follow a node, mesh messages, one chat, weather, radio status,
+  radio battery and mesh traffic
   - **Radar**: north is up, your radio is in the middle, and near nodes are spread out. A filled dot was heard in the
     last 12 hours, a ring is older (up to a week). Nodes without a position are only counted, and a node far beyond
-    the others is drawn on the outer ring
+    the others is drawn on the outer ring. If your radio has no position, it looks from where your phone last was
+  - **Map**: gets the few map pieces it needs while the app is open and there is internet, and keeps them. An offline map
+    file works too
   - **Weather**: from weather posts heard on a mesh channel, from an internet forecast, or both
+- **Radar live wallpaper**: **⋯ > Radar wallpaper**. It shows no names, and turns only while you can see it
+- **Stays connected for your widgets**: while you use one that shows your mesh, or the radar wallpaper, the app keeps the Bluetooth or USB link when you leave it,
+  connects again when the radio is back in range, and keeps messages for wadamesh. Android shows a quiet notification for
+  this, with a Stop button. Turn it on or off with **⋯ > Stay connected**
 
 ## Install
 
@@ -55,12 +63,15 @@ it is using the radio.
 ## Limits
 
 - **RF Monitor, Airtime and Wardrive** are not available: they need direct access to the radio chip.
-- There are no notifications, and Android may stop the app some time after you leave it.
+- There are no notifications for messages.
 - With standard MeshCore firmware, waiting messages go to whichever app syncs first.
-- Widgets show what the radio last heard while WadaDroid was running, with the time. They do not connect to the radio
-  themselves. Over Wi-Fi, wadamesh lets go of the radio about 15 seconds after you leave the app.
+- Widgets show what the radio last heard while it was connected, with the time. **Over Wi-Fi they are updated only while
+  the app is open**: wadamesh lets go of the radio about 15 seconds after you leave it.
+- Staying connected uses some battery in the phone and keeps other apps from using the radio. Press Stop in the
+  notification first if you want to use the MeshCore app.
+- After a restart of the phone, a Bluetooth radio is found again by itself if it is paired. One that needs no PIN may have
+  to be picked again.
 - If Android stops the app, the status widget can say "Connected" for up to an hour or so. Go by the time next to it.
-- The radar needs a position set in your radio. The battery is read once per connection.
 - Weather posts are recognized by a temperature with its unit (34°F, 1.5 °C) plus wind, humidity or similar. Not
   every station's format will be understood.
 - Some phones stop apps in the background. If the widgets fall behind, open WadaDroid, or allow it to run in the
@@ -71,18 +82,22 @@ it is using the radio.
 ## Privacy
 
 WadaDroid has no analytics and no servers of its own. The Store and map tiles come from
-`app.wadamesh.com`, which sees your IP address and the map areas you open. Your location is used
-only after you allow it. It is sent to the radio only if you turn on sharing in wadamesh's settings.
+`app.wadamesh.com`, which sees your IP address, the map areas you open and, if you add the map widget, the area
+around your nodes, or around where your phone last was if your radio has no position. Your location is used only after you allow it. It is sent to the radio only if you turn on sharing in wadamesh's settings.
 Tools you install from the Store may contact other services.
 
 Map pieces, heights and Store files are kept on the phone (up to 200 MB, the oldest go first); clear them under
 **⋯ > Offline maps**. Map files you add are never sent anywhere.
 
 For the widgets the app keeps a copy of the last messages, the nodes and the status of each radio you connect, in its
-own storage on the phone.
-Channel keys, PINs and passwords are not kept. Anyone who sees your home screen can read the messages widget; its setup
-(tap the time in the widget) can hide what the messages say. Deleting a chat in wadamesh does not delete it from this copy:
-use **⋯ > Add a widget > Clear their messages**.
+own storage on the phone. Messages that arrive while the app is not in sight wait there for wadamesh too.
+If you allowed WadaDroid to use your location (for the map, the weather, or the Bluetooth search on Android 11 and
+older), the radar, map and followed node may use the place where the app was last open. That
+position is kept on the phone and not sent, but the map widget gets the map pieces around it.
+Channel keys, PINs and passwords are not kept. Anyone who sees your home screen can read the messages and chat widgets;
+their setup (tap the time in the widget) can hide what the messages say. Deleting a chat in wadamesh does not delete it from this copy:
+use **⋯ > Add a widget > Clear their messages**. Messages that still wait for wadamesh are kept: they go when you next open
+the app with that radio.
 
 The weather widget uses the internet only if you turn on the forecast and choose a place. It then sends that place,
 rounded to about 1 km, to open-meteo.com, which also sees your IP address. A place search sends what you typed to the
@@ -100,6 +115,7 @@ The app is a WebView showing wadamesh's own web build, bundled unmodified in
 | `Maps.java` and its readers | Map files the user added |
 | `Net.java`, `WifiRoute.java` | Whether there is internet; the way to a radio on a Wi-Fi without it |
 | `MeshStore.java`, `MeshData.java` | Read along with the radio link, for the widgets |
+| `Radio.java`, `Relay.java`, `Mail.java`, `RadioService.java` | The one link to the radio: who may send when, messages that wait for wadamesh, staying connected |
 | `BleLink.java` | Bluetooth LE to the node (Nordic UART), with pairing |
 | `UsbLink.java` | USB serial through [usb-serial-for-android](https://github.com/mik3y/usb-serial-for-android) |
 | `Bridge.java`, `android-bridge.js` | Connect the two sides |
@@ -129,7 +145,12 @@ node test/app.mjs path/to/adb
 node test/touch.mjs path/to/adb
 node test/offline.mjs path/to/adb
 node test/widgets.mjs path/to/adb
+node test/radio.mjs path/to/adb
+node test/looks.mjs path/to/adb [screenshot folder]
+node test/wallpaper.mjs path/to/adb
 ```
+
+The last three bring their own radio (`test/softradio.mjs`) and need no mock node. Several tests empty the emulator's home screen.
 
 `gradle testDebugUnitTest` runs the rest, without a phone.
 

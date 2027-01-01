@@ -28,8 +28,7 @@ class Bridge {
     private final MainActivity activity;
     private final WebView web;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final BleLink ble;
-    private final UsbLink usb;
+    private final Radio radio;
     private final MeshStore mesh;
     private boolean gone;   // destroyed: a call already on its way must not open a link again
     private int page = 0;   // bumped on reload, so late answers never reach a new page
@@ -37,15 +36,14 @@ class Bridge {
     Bridge(MainActivity activity, WebView web) {
         this.activity = activity;
         this.web = web;
-        ble = new BleLink(activity, this);
-        ble.onProblem = p -> event("WadaBridge.linkProblem(" + (p == null ? "null" : p.json()) + ")");
-        usb = new UsbLink(activity, this);
+        radio = Radio.get(activity);
+        radio.attach(activity, this);
         mesh = MeshStore.get(activity);
     }
 
     @JavascriptInterface
     public boolean hasBle() {
-        return activity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE);
+        return activity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE) || !(radio.air instanceof BleLink);
     }
 
     @JavascriptInterface
@@ -92,6 +90,13 @@ class Bridge {
     }
 
     @JavascriptInterface
+    public boolean hasWallpaper() { return activity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LIVE_WALLPAPER); }
+
+    /** Does the app stay connected when it is left? "on" or "off". */
+    @JavascriptInterface
+    public String keeps() { return radio.keepsNow() ? "on" : "off"; }
+
+    @JavascriptInterface
     public void dropTile(String name) { if (LocalSite.isTileName(name)) activity.saved.drop("tiles/" + name); }
 
     // ---- for the widgets: a Wi-Fi link lives in the page, so the page says what passes ----
@@ -126,46 +131,35 @@ class Bridge {
         };
     }
 
-    /** The widgets hear of a link before the page does, so nothing that passes is missed. */
-    private Reply linking(int kind, Reply r) {
-        return new Reply() {
-            @Override public void ok(String v) { mesh.up(kind); r.ok(v); }
-            @Override public void fail(String why) { mesh.down(kind); r.fail(why); }
-        };
-    }
-
-    private void write(int kind, String arg, Reply r) {
-        byte[] b = Base64.decode(arg, Base64.DEFAULT);
-        mesh.toRadio(kind, b);
-        if (kind == MeshStore.BLE) ble.write(b, r); else usb.write(b, r);
-    }
-
     private void run(String op, String arg, Reply r) {
         if (gone) return;
         try {
             switch (op) {
-                case "blePick": ble.pick(r); break;
-                case "bleKnown": r.ok(ble.known()); break;
+                case "backend": radio.chosen(arg); break;
+                case "blePick": radio.air.pick(r); break;
+                case "bleKnown": r.ok(radio.air.known()); break;
                 case "bleConnect": {
                     JSONObject o = new JSONObject(arg);
-                    ble.connect(o.getString("id"), o.optBoolean("asked"), linking(MeshStore.BLE, r));
+                    radio.air.connect(o.getString("id"), o.optBoolean("asked"), r);
                     break;
                 }
-                case "bleFix": ble.fix(arg, r); break;
-                case "bleNotify": ble.startNotifications(r); break;
-                case "bleWrite": write(MeshStore.BLE, arg, r); break;
-                case "bleClose": ble.close(); mesh.down(MeshStore.BLE); r.ok(""); break;
-                case "serialPick": usb.pick(r); break;
-                case "serialKnown": r.ok(usb.known()); break;
+                case "bleFix": radio.air.fix(arg, r); break;
+                case "bleNotify": radio.claim(r); break;
+                case "bleWrite": radio.send(Base64.decode(arg, Base64.DEFAULT), r); break;
+                case "bleClose": radio.closedByPage(); r.ok(""); break;
+                case "serialPick": radio.usb.pick(r); break;
+                case "serialKnown": r.ok(radio.usb.known()); break;
                 case "serialOpen": {
                     JSONObject o = new JSONObject(arg);
-                    usb.open(o.getString("name"), o.getInt("baud"), linking(MeshStore.SERIAL, r));
+                    radio.usb.open(o.getString("name"), o.getInt("baud"), r);
                     break;
                 }
-                case "serialStart": usb.start(); r.ok(""); break;
-                case "serialWrite": write(MeshStore.SERIAL, arg, r); break;
-                case "serialClose": usb.close(); mesh.down(MeshStore.SERIAL); r.ok(""); break;
+                case "serialStart": radio.claim(r); break;
+                case "serialWrite": radio.sendBytes(Base64.decode(arg, Base64.DEFAULT), r); break;
+                case "serialClose": radio.closedByPage(); r.ok(""); break;
+                case "keep": radio.setKeeps(arg.equals("on")); break;
                 case "widgets": WidgetPins.show(activity); break;
+                case "wallpaper": if (!RadarWallpaper.offer(activity)) say(activity.getString(R.string.wall_none)); break;
                 case "idleBack": activity.nothingToGoBackTo(); break;
                 case "rotate": activity.setRotates(arg.equals("on")); break;
                 case "maps": new MapsScreen(activity).show(); break;
@@ -178,12 +172,15 @@ class Bridge {
         }
     }
 
-    // ---- events from the links (any thread) ----
+    // ---- events for the page ----
 
-    void bleData(byte[] b) { mesh.fromRadio(MeshStore.BLE, b); event("WadaBridge.bleData('" + Base64.encodeToString(b, Base64.NO_WRAP) + "')"); }
-    void bleLost() { mesh.down(MeshStore.BLE); event("WadaBridge.bleLost()"); }
-    void serialData(byte[] b) { mesh.fromRadio(MeshStore.SERIAL, b); event("WadaBridge.serialData('" + Base64.encodeToString(b, Base64.NO_WRAP) + "')"); }
-    void serialLost(String why) { mesh.down(MeshStore.SERIAL); event("WadaBridge.serialLost(" + JSONObject.quote(why) + ")"); }
+    void data(int kind, byte[] frame) {
+        boolean usb = kind == MeshStore.SERIAL;
+        byte[] b = usb ? Radio.marked(Deframer.FROM_NODE, frame) : frame;
+        event("WadaBridge." + (usb ? "serialData('" : "bleData('") + Base64.encodeToString(b, Base64.NO_WRAP) + "')");
+    }
+    void lost(int kind) { event(kind == MeshStore.SERIAL ? "WadaBridge.serialLost('the USB device went away')" : "WadaBridge.bleLost()"); }
+    void linkProblem(LinkProblem p) { event("WadaBridge.linkProblem(" + (p == null ? "null" : p.json()) + ")"); }
     void keyboard(int height, long ms) { event("WadaBridge.keyboard(" + height + "," + ms + ")"); }
     void internet(boolean there) { event("WadaBridge.internet(" + there + ")"); }
     void usbAttached() { event("WadaBridge.serialAttached()"); }
@@ -194,25 +191,17 @@ class Bridge {
 
     private void js(String code) { web.evaluateJavascript(code, null); }
 
-    /** Drop the radio link; called when the page (re)loads. */
+    /** The page (re)loads. Its link over Bluetooth or USB waits for the new one. */
     void reset() {
         page++;
-        ble.close();
-        usb.close();
-        for (int kind : new int[]{MeshStore.BLE, MeshStore.SERIAL, MeshStore.WS}) mesh.down(kind);
-    }
-
-    /** The app came into sight, or left it. */
-    void visible(boolean now) {
-        ble.visible(now);
-        if (now) usb.check();
+        radio.pageGone(this);
+        mesh.down(MeshStore.WS);
     }
 
     void destroy() {
         gone = true;
         reset();
-        ble.destroy();
-        usb.destroy();
+        radio.detach(this);
         main.removeCallbacksAndMessages(null);
     }
 

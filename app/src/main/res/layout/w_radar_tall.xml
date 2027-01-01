@@ -2,8 +2,8 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/WidgetRoot" android:theme="@style/WidgetTheme" android:id="@android:id/background" android:orientation="vertical" android:paddingBottom="10dp">
     <ImageView android:id="@+id/radar" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitCenter" android:padding="8dp" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp">
-        <TextView android:id="@+id/count" android:layout_width="0dp" android:layout_height="wrap_content" android:textColor="@color/w_accent" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:layout_weight="1"/>
-        <TextView android:id="@+id/asof" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/w_dim" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:layout_marginStart="8dp"/>
+        <TextView android:id="@+id/count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/w_accent" android:textSize="14sp" android:maxLines="1" android:ellipsize="end"/>
+        <TextView android:id="@+id/asof" android:layout_width="0dp" android:layout_weight="1" android:gravity="end" android:layout_height="wrap_content" android:textColor="@color/w_dim" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:layout_marginStart="8dp"/>
     </LinearLayout>
     <TextView android:id="@+id/nearest" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/w_text" android:textSize="12sp" android:maxLines="5" android:ellipsize="end" android:paddingStart="16dp" android:paddingEnd="16dp"/>
 </LinearLayout>

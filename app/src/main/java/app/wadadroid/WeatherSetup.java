@@ -21,6 +21,7 @@ import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -56,8 +57,8 @@ public class WeatherSetup extends Activity {
         super.onCreate(state);
         id = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
         Intent result = new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
-        setResult(RESULT_CANCELED, result);   // leaving with Back adds no widget
-        if (!isOurs(this, id, WeatherWidget.class)) { finish(); return; }
+        if (!isOurs(this, id, WeatherWidget.class)) { setResult(RESULT_CANCELED, result); finish(); return; }
+        setResult(RESULT_OK, result);   // leaving with Back keeps the widget: a tap on it comes back here
         setContentView(R.layout.weather_setup);
         heard = findViewById(R.id.heard);
         internet = findViewById(R.id.internet);
@@ -73,7 +74,7 @@ public class WeatherSetup extends Activity {
         boolean first = w == null;
         if (first) {
             w = new WeatherChoice();
-            w.heard = !mesh.weather.isEmpty();
+            w.heard = true;   // costs nothing and needs no place
             w.us = WeatherChoice.usualUs(Locale.getDefault());
         }
         placed = w.internet;
@@ -95,7 +96,7 @@ public class WeatherSetup extends Activity {
             if (action == EditorInfo.IME_ACTION_SEARCH) search();
             return action == EditorInfo.IME_ACTION_SEARCH;
         });
-        findViewById(R.id.cancel).setOnClickListener(v -> finish());
+        findViewById(R.id.cancel).setOnClickListener(v -> { setResult(RESULT_CANCELED, result); finish(); });
         findViewById(R.id.save).setOnClickListener(v -> save(result));
         show();
     }
@@ -125,7 +126,6 @@ public class WeatherSetup extends Activity {
         findViewById(R.id.heard_part).setVisibility(heard.isChecked() ? View.VISIBLE : View.GONE);
         findViewById(R.id.internet_part).setVisibility(internet.isChecked() ? View.VISIBLE : View.GONE);
         place.setText(placed ? getString(R.string.ws_place, w.place) : getString(R.string.ws_no_place));
-        findViewById(R.id.save).setEnabled(internet.isChecked() ? placed : heard.isChecked());
     }
 
     private void say(int text) {
@@ -216,15 +216,23 @@ public class WeatherSetup extends Activity {
     }
 
     private void save(Intent result) {
+        if (internet.isChecked() && !placed) { missing(R.string.ws_need_place); return; }
+        if (!internet.isChecked() && !heard.isChecked()) { missing(R.string.ws_need_one); return; }
         w.heard = heard.isChecked();
         w.internet = internet.isChecked();
         w.channel = channels.get(Math.max(0, channel.getSelectedItemPosition()));
         w.us = us.isChecked();
         Weather.choose(this, id, w);
-        // Android draws nothing by itself after a setup screen.
-        WidgetBase.drawAll(this, new WeatherWidget(), mesh);
+        Radio.get(this).hold();
         if (!WeatherJob.due(this, WeatherJob.OLD).isEmpty()) WeatherJob.request(this, true);
-        setResult(RESULT_OK, result);
         finish();
+    }
+
+    private void missing(int text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (isFinishing() && w != null) WidgetBase.drawAll(this, new WeatherWidget(), MeshStore.read(this));   // Android does not, after a setup screen
     }
 }

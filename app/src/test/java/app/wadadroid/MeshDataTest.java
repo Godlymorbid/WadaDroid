@@ -86,6 +86,75 @@ public class MeshDataTest {
         assertEquals(NOW, d.nodes.get(REPEATER_KEY).heard);
     }
 
+    @Test public void aClockThatStartedOverGivesNoAge() {   // MeshCore starts at 1715770351, long before this contact
+        in("09" + le32(1715770351L));
+        in(CONTACT);
+        assertEquals(0, d.nodes.get(REPEATER_KEY).heard);
+    }
+
+    @Test public void countsPacketsByTheHour() throws Exception {
+        long hour = NOW / 3600000;
+        in("80" + REPEATER_KEY);                       // heard, but no packet of its own
+        assertEquals(0, (int) d.traffic.get(hour));
+        assertEquals(MeshData.TRAFFIC | MeshData.NODES, in(ADVERT_LOG));
+        assertEquals(MeshData.TRAFFIC, in("8818b01501ab11dead" + zeros(16)));
+        in("8818b01501ab11dead" + zeros(16), NOW + 2 * 3600000);
+        assertEquals(2, (int) d.traffic.get(hour));
+        assertFalse(d.traffic.containsKey(hour + 1));   // nobody listened
+        for (int i = 3; i < 90; i++) in("0c0410", NOW + i * 3600000L);
+        assertEquals(48, d.traffic.size());
+        MeshData back = MeshData.fromJson(new JSONObject(d.toJson().toString()));
+        assertEquals(d.traffic, back.traffic);
+        assertEquals(87, back.battery.size());
+        assertEquals(4100, back.battery.get(0)[1]);
+    }
+
+    @Test public void readingsCloseTogetherAreOne() {
+        in("0c0410");
+        in("0c0310", NOW + 60000);
+        assertEquals(1, d.battery.size());
+        assertEquals(4099, d.battery.get(0)[1]);
+    }
+
+    @Test public void readingsInStepsAddUp() {
+        for (int i = 0; i < 20; i++) in("0c0410", NOW + i * 600000L);
+        assertEquals(10, d.battery.size());
+    }
+
+    @Test public void aRepeatersCopyDoesNotHideANeighbor() {
+        in(CONTACT);
+        in("8818b01100" + ADVERT_LOG.substring(26), NOW);
+        in(ADVERT_LOG, NOW + 1500);      // the same advert, with hops
+        assertEquals(1, d.bySignal(NOW).size());
+        in(ADVERT_LOG.replace(REPEATER_KEY + "9c", REPEATER_KEY + "9d"), NOW + 3600000);   // a later one, only through repeaters
+        assertEquals(0, d.bySignal(NOW).size());
+    }
+
+    @Test public void listsWhoWasHeardAndHowWell() {
+        in(CONTACT);
+        in("8a" + CONTACT.substring(2), NOW);
+        assertEquals(0, d.bySignal(0).size());          // heard, but how well is not known
+        in("8818b01100" + ADVERT_LOG.substring(26), NOW + 1000);
+        in(FAR, NOW + 2000);
+        assertEquals("Far South", d.byTime().get(0).name);
+        assertEquals(2, d.byTime().size());
+        assertEquals("Mock Repeater", d.bySignal(NOW).get(0).name);
+        assertEquals(0, d.bySignal(NOW + 1001).size());
+    }
+
+    @Test public void knowsWhichChatAMessageBelongsTo() {
+        MeshData.Message m = new MeshData.Message();
+        m.channel = 3;
+        m.title = "Hiking";
+        assertEquals("c:Hiking", d.chatOf(m));
+        m.channel = -1;
+        m.peer = "aabbccddeeff";
+        assertEquals("p:aabbccddeeff", d.chatOf(m));
+        m.room = "112233445566";
+        assertEquals("p:112233445566", d.chatOf(m));
+        assertEquals("Hiking", d.chatName("c:Hiking"));
+    }
+
     @Test public void anOlderListNeverMakesANodeOlder() {
         in("80" + REPEATER_KEY);
         in("09" + le32(T + 3600));
@@ -112,20 +181,20 @@ public class MeshDataTest {
     }
 
     @Test public void rawAdvertsOnlyRefreshKnownNodes() {
-        assertEquals(0, in(ADVERT_LOG));
+        assertEquals(MeshData.TRAFFIC, in(ADVERT_LOG));
         assertTrue(d.nodes.isEmpty());
         // ...but tell how far the node is when the radio's own notice follows at once
         in("8a" + CONTACT.substring(2), NOW + 100);
         assertEquals(2, d.nodes.get(REPEATER_KEY).hops);
         assertTrue(Float.isNaN(d.nodes.get(REPEATER_KEY).snr));   // -5 dB is the last repeater's, not this node's
         // straight from the node: header 11 = advert, flood; path length 0
-        assertEquals(MeshData.NODES, in("8818b01100" + ADVERT_LOG.substring(26), NOW + 60000));
+        assertEquals(MeshData.NODES | MeshData.TRAFFIC, in("8818b01100" + ADVERT_LOG.substring(26), NOW + 60000));
         assertEquals(0, d.nodes.get(REPEATER_KEY).hops);
         assertEquals(6f, d.nodes.get(REPEATER_KEY).snr, 0);
         assertEquals(NOW + 60000, d.nodes.get(REPEATER_KEY).heard);
         // a group text and a cut-off advert change nothing
-        assertEquals(0, in("8818b01501ab11dead" + zeros(16)));
-        assertEquals(0, in(ADVERT_LOG.substring(0, 120)));
+        assertEquals(MeshData.TRAFFIC, in("8818b01501ab11dead" + zeros(16)));
+        assertEquals(MeshData.TRAFFIC, in(ADVERT_LOG.substring(0, 120)));
     }
 
     @Test public void theRadioItselfAndTheConsoleAreNotNodes() {

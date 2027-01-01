@@ -40,6 +40,13 @@
   var serialPort = null;  // the port object with the open link
   var serialRx = null;    // its ReadableStream controller
 
+  // Which radio this page is set to use. One that Android kept connected for another choice is let go.
+  (function () {
+    var c = null;
+    try { c = JSON.parse(localStorage.getItem('wadamesh.backend')); } catch (e) {}
+    N.call(0, 'backend', c && c.kind ? String(c.kind) : '');
+  })();
+
   window.WadaBridge = {
     done: function (id, ok, value) {
       var c = calls[id];
@@ -567,6 +574,8 @@
     }
     item('wd-maps', 'maps');
     item('wd-widgets', 'widgets');
+    item('wd-wallpaper', 'wallpaper');
+    document.getElementById('wd-wallpaper').hidden = !N.hasWallpaper();
     item('wd-about', 'about');
     var turn = document.getElementById('wd-rotate'), turns = turn.querySelector('span');
     function showTurn() {
@@ -574,7 +583,14 @@
       turn.hidden = !now;
       turns.textContent = now === 'on' ? 'On: the screen turns with the phone' : 'Off: the screen stays upright';
     }
-    document.getElementById('btn-more').addEventListener('click', showTurn);
+    var keep = document.getElementById('wd-keep'), keeps = keep.querySelector('span');
+    function showKeep() {
+      keep.hidden = !N.hasBle() && !N.hasUsb();
+      keeps.textContent = N.keeps() === 'on' ? 'On: widgets and wallpaper stay up to date, with a quiet notification'
+        : 'Off: widgets and wallpaper are updated only while the app is open';
+    }
+    document.getElementById('btn-more').addEventListener('click', function () { showTurn(); showKeep(); });
+    item('wd-keep', 'keep', function () { return N.keeps() === 'on' ? 'off' : 'on'; });
     item('wd-rotate', 'rotate', function () { return N.rotates() === 'on' ? 'off' : 'on'; });
     showTurn();
   })();

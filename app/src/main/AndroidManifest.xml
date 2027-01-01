@@ -9,7 +9,15 @@
     <!-- The map and GPS tools; also what Android 11 and older need to scan for Bluetooth. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Staying connected to the radio for the widgets, see RadioService. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <uses-feature android:name="android.software.live_wallpaper" android:required="false" />
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
@@ -52,6 +60,35 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_status" />
         </receiver>
+        <receiver android:name=".MapWidget" android:exported="false" android:label="@string/w_map">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_map" />
+        </receiver>
+        <receiver android:name=".HeardWidget" android:exported="false" android:label="@string/w_latest">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_heard" />
+        </receiver>
+        <receiver android:name=".SignalWidget" android:exported="false" android:label="@string/w_signal">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_signal" />
+        </receiver>
+        <receiver android:name=".NodeWidget" android:exported="false" android:label="@string/w_node">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_node" />
+        </receiver>
+        <receiver android:name=".ChatWidget" android:exported="false" android:label="@string/w_chat">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_chat" />
+        </receiver>
+        <receiver android:name=".BatteryWidget" android:exported="false" android:label="@string/w_power">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_battery" />
+        </receiver>
+        <receiver android:name=".TrafficWidget" android:exported="false" android:label="@string/w_traffic">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_traffic" />
+        </receiver>
+        <receiver android:name=".WidgetPins$Done" android:exported="false" />
         <!-- Exported: some home screens open a widget's setup themselves. Each checks that the widget is ours. -->
         <activity android:name=".WeatherSetup" android:exported="true" android:theme="@style/WidgetSetup"
             android:label="@string/ws_title" android:excludeFromRecents="true" android:taskAffinity=""
@@ -63,6 +100,23 @@
             android:label="@string/ms_title" android:excludeFromRecents="true" android:taskAffinity="">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
         </activity>
+        <activity android:name=".PickSetup" android:exported="true" android:theme="@style/WidgetSetup"
+            android:label="@string/app_name" android:excludeFromRecents="true" android:taskAffinity="">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
+        <service android:name=".RadioService" android:exported="false" android:foregroundServiceType="connectedDevice" />
+        <receiver android:name=".RadioService$Restart" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <!-- Exported: only Android can bind it. -->
+        <service android:name=".RadarWallpaper" android:exported="true" android:label="@string/wall"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter><action android:name="android.service.wallpaper.WallpaperService" /></intent-filter>
+            <meta-data android:name="android.service.wallpaper" android:resource="@xml/wallpaper_radar" />
+        </service>
         <service android:name=".MessagesService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
         <service android:name=".WeatherJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>

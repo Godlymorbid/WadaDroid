@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/WidgetRoot" android:theme="@style/WidgetTheme" android:id="@android:id/background" android:orientation="vertical" android:gravity="center" android:padding="4dp">
+    <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/n_battery" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="87%" android:textColor="@color/w_text" android:textSize="14sp" />
+</LinearLayout>

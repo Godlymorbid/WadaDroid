@@ -56,6 +56,12 @@ final class Saved {
         if (f.delete() && used >= 0) used -= n;
     }
 
+    /** Those directly in the folder. */
+    String[] names() {
+        String[] all = dir.list();
+        return all != null ? all : new String[0];
+    }
+
     synchronized long used() {
         if (used < 0) {
             used = 0;

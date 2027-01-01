@@ -20,10 +20,12 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** What the four widgets share. */
+/** What the widgets share. */
 final class WidgetKit {
     static final String TAG = "Widgets";
-    static final Class<?>[] KINDS = {RadarWidget.class, WeatherWidget.class, MessagesWidget.class, StatusWidget.class};
+    /** In the order in which the app offers them. */
+    static final WidgetBase[] ALL = {new RadarWidget(), new MapWidget(), new HeardWidget(), new SignalWidget(), new NodeWidget(),
+            new MessagesWidget(), new ChatWidget(), new WeatherWidget(), new StatusWidget(), new BatteryWidget(), new TrafficWidget()};
 
     interface Builder { RemoteViews build(int layout); }
 
@@ -38,8 +40,38 @@ final class WidgetKit {
 
     /** Is one of our widgets on the home screen? */
     static boolean any(Context c) {
-        for (Class<?> k : KINDS) if (ids(c, k).length > 0) return true;
+        for (WidgetBase w : ALL) if (ids(c, w.getClass()).length > 0) return true;
         return false;
+    }
+
+    /** Is there one that needs the radio? The wallpaper counts. */
+    static boolean anyOfRadio(Context c) {
+        for (WidgetBase w : ALL) if (!(w instanceof WeatherWidget) && ids(c, w.getClass()).length > 0) return true;
+        if (RadarWallpaper.isSet(c)) return true;
+        for (int id : ids(c, WeatherWidget.class)) {
+            WeatherChoice w = Weather.choice(c, id);
+            if (w != null && w.heard) return true;
+        }
+        return false;
+    }
+
+    /** Opens the setup of one widget. CLEAR_TASK: or Android brings back a setup screen left open for another one. */
+    static Intent setup(Context c, Class<?> screen, int id) {
+        return new Intent(c, screen).setAction(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+    }
+
+    static PendingIntent openSetup(Context c, Class<?> screen, int id) {
+        return PendingIntent.getActivity(c, id, setup(c, screen, id), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** The user's own text size: more of it means fewer rows. */
+    static float textScale(Context c) { return Math.max(1, c.getResources().getConfiguration().fontScale); }
+
+    /** Width and height in dp as the widget is now, upright; 0 if the launcher did not say. */
+    static int[] size(AppWidgetManager m, int id) {
+        Bundle o = m.getAppWidgetOptions(id);
+        return new int[]{o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)};
     }
 
     /** One layout per size, smallest first: number i needs at least sizes[i], in dp. */
@@ -88,9 +120,18 @@ final class WidgetKit {
     static String time(Context c, long t) {
         long now = System.currentTimeMillis();
         String clock = DateFormat.getTimeFormat(c).format(new Date(t));
-        if (sameDay(t, now)) return clock;
+        return sameDay(t, now) ? clock : day(c, t, now) + " " + clock;
+    }
+
+    /** Where there is little room: the time, or else only the day. */
+    static String shortTime(Context c, long t) {
+        long now = System.currentTimeMillis();
+        return sameDay(t, now) ? time(c, t) : day(c, t, now);
+    }
+
+    private static String day(Context c, long t, long now) {
         return DateUtils.formatDateTime(c, t, DateUtils.FORMAT_ABBREV_ALL
-                | (Math.abs(now - t) < 6 * DateUtils.DAY_IN_MILLIS ? DateUtils.FORMAT_SHOW_WEEKDAY : DateUtils.FORMAT_SHOW_DATE)) + " " + clock;
+                | (Math.abs(now - t) < 6 * DateUtils.DAY_IN_MILLIS ? DateUtils.FORMAT_SHOW_WEEKDAY : DateUtils.FORMAT_SHOW_DATE));
     }
 
     private static boolean sameDay(long a, long b) {

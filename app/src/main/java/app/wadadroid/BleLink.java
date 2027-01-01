@@ -22,6 +22,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
@@ -37,6 +38,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -47,7 +49,7 @@ import java.util.function.Consumer;
  * Public methods run on the main thread; GATT callbacks are moved there.
  */
 @SuppressLint("MissingPermission")   // checked in ready(); a revoked one throws and is reported
-class BleLink {
+class BleLink implements Link {
     private static final UUID SERVICE = UUID.fromString("6e400001-b5a3-f393-e0a9-e50e24dcca9e");
     private static final UUID RX = UUID.fromString("6e400002-b5a3-f393-e0a9-e50e24dcca9e");
     private static final UUID TX = UUID.fromString("6e400003-b5a3-f393-e0a9-e50e24dcca9e");
@@ -59,13 +61,10 @@ class BleLink {
     /** On the way up: radio link, list of services, PIN, a try of both characteristics, in use. */
     private enum Step { OFF, LINK, SERVICES, PAIRING, CHECK, UP }
 
-    private final MainActivity activity;
-    private final Bridge bridge;
+    private final Context c;
+    private final Radio radio;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final SharedPreferences prefs, pins;
-
-    /** Told what is wrong, or null when that is over. */
-    Consumer<LinkProblem> onProblem = p -> { };
+    private final SharedPreferences prefs, pins, types;
 
     private Step step = Step.OFF;
     private BluetoothGatt gatt;
@@ -76,27 +75,29 @@ class BleLink {
     private String pairing;                   // the node Android is asking the PIN for
     private boolean pushed;                   // that pairing was started by pair(), not by the node
     private String keyLost;                   // a node that no longer accepts this phone's key
-    private boolean visible = true;
+    private boolean visible;
+    private boolean auto;                     // waits for the node by itself: nobody is looking
     private Runnable held;                    // a connect() that waits until the app is in sight
     private AlertDialog dialog;
     private Runnable searchFailed;            // says so in the search window, while that is open
     private final Runnable connectTimeout = this::connectLate, writeTimeout = this::writeLate;
 
-    BleLink(MainActivity activity, Bridge bridge) {
-        this.activity = activity;
-        this.bridge = bridge;
-        prefs = activity.getSharedPreferences("ble", Context.MODE_PRIVATE);
-        pins = activity.getSharedPreferences("ble-pin", Context.MODE_PRIVATE);
+    BleLink(Context c, Radio radio) {
+        this.c = c;
+        this.radio = radio;
+        prefs = c.getSharedPreferences("ble", Context.MODE_PRIVATE);
+        pins = c.getSharedPreferences("ble-pin", Context.MODE_PRIVATE);
+        types = c.getSharedPreferences("ble-type", Context.MODE_PRIVATE);
         IntentFilter f = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
         f.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
         if (Build.VERSION.SDK_INT >= 36) f.addAction(BluetoothDevice.ACTION_KEY_MISSING);
         // Exported: Bluetooth is an app of its own to Android. Only the system may send these.
-        if (Build.VERSION.SDK_INT >= 33) activity.registerReceiver(receiver, f, Context.RECEIVER_EXPORTED);
-        else activity.registerReceiver(receiver, f);
+        if (Build.VERSION.SDK_INT >= 33) c.registerReceiver(receiver, f, Context.RECEIVER_EXPORTED);
+        else c.registerReceiver(receiver, f);
     }
 
     private BluetoothAdapter adapter() {
-        BluetoothManager m = activity.getSystemService(BluetoothManager.class);
+        BluetoothManager m = c.getSystemService(BluetoothManager.class);
         return m == null ? null : m.getAdapter();
     }
 
@@ -115,38 +116,43 @@ class BleLink {
         return scan ? new String[]{Manifest.permission.ACCESS_FINE_LOCATION} : new String[0];
     }
 
-    private boolean has(String[] permissions) {
-        for (String p : permissions) if (!activity.has(p)) return false;
+    private boolean has(String... permissions) {
+        for (String p : permissions) if (c.checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) return false;
         return true;
     }
 
     /** Android shows its question again only while this is true, or before the first answer. */
     private boolean mayAskAgain(String[] permissions) {
-        for (String p : permissions) if (activity.shouldShowRequestPermissionRationale(p)) return true;
+        for (String p : permissions) if (radio.screen.shouldShowRequestPermissionRationale(p)) return true;
         return false;
     }
 
     /** Opens Android's windows only if the user asked for this; else it just says what is missing. */
     private void ready(boolean scan, boolean asked, Consumer<LinkProblem> no, Runnable then) {
         String[] need = need(scan);
-        if (!asked && !has(need)) { no.accept(LinkProblem.NEED_PERMISSION); return; }
-        activity.ask(need, ok -> {
-            if (!ok) { no.accept(LinkProblem.NEED_PERMISSION); return; }
-            BluetoothAdapter a = adapter();
-            if (a != null && a.isEnabled()) { then.run(); return; }
-            if (a == null || !asked) { no.accept(LinkProblem.BT_OFF); return; }
-            activity.launch(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), (code, data) -> {
-                if (a.isEnabled()) then.run(); else no.accept(LinkProblem.BT_OFF);
-            });
+        if (has(need)) { turnedOn(asked, no, then); return; }
+        if (!asked || radio.screen == null) { no.accept(LinkProblem.NEED_PERMISSION); return; }
+        radio.screen.ask(need, ok -> { if (ok) turnedOn(true, no, then); else no.accept(LinkProblem.NEED_PERMISSION); });
+    }
+
+    private void turnedOn(boolean asked, Consumer<LinkProblem> no, Runnable then) {
+        BluetoothAdapter a = adapter();
+        if (a != null && a.isEnabled()) { then.run(); return; }
+        if (a == null || !asked || radio.screen == null) { no.accept(LinkProblem.BT_OFF); return; }
+        radio.screen.launch(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), (code, data) -> {
+            if (a.isEnabled()) then.run(); else no.accept(LinkProblem.BT_OFF);
         });
     }
 
     /** The button next to a problem. The page tries again by itself afterwards. */
-    void fix(String code, Bridge.Reply r) {
+    @Override
+    public void fix(String code, Bridge.Reply r) {
         fix(LinkProblem.valueOf(code), false, p -> r.fail(p.json()), () -> r.ok(""));
     }
 
     private void fix(LinkProblem p, boolean scan, Consumer<LinkProblem> no, Runnable then) {
+        MainActivity activity = radio.screen;
+        if (activity == null) { no.accept(p); return; }
         switch (p) {
             case BT_OFF: ready(scan, true, no, then); break;
             case NEED_PERMISSION: {
@@ -181,7 +187,7 @@ class BleLink {
     }
 
     private boolean locationOn() {
-        LocationManager m = activity.getSystemService(LocationManager.class);
+        LocationManager m = c.getSystemService(LocationManager.class);
         if (m == null) return false;
         return Build.VERSION.SDK_INT >= 28 ? m.isLocationEnabled()
                 : m.isProviderEnabled(LocationManager.GPS_PROVIDER) || m.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
@@ -200,7 +206,8 @@ class BleLink {
 
     // ---- picking a node ----
 
-    void pick(Bridge.Reply r) {
+    @Override
+    public void pick(Bridge.Reply r) {
         picking = r;
         ready(true, true, p -> explain(p, r), () -> scan(r));
     }
@@ -212,9 +219,9 @@ class BleLink {
 
     /** The page says nothing when picking fails, so this does. */
     private void explain(LinkProblem p, Bridge.Reply r) {
-        if (picking != r) return;
+        if (picking != r || radio.screen == null) return;
         boolean[] fixing = {false};
-        show(new AlertDialog.Builder(activity).setMessage(p.text)
+        show(new AlertDialog.Builder(radio.screen).setMessage(p.text)
                 .setPositiveButton(p.button, (d, i) -> {
                     fixing[0] = true;
                     fix(p, true, still -> r.fail("cancelled"), () -> scan(r));
@@ -224,11 +231,13 @@ class BleLink {
     }
 
     private void scan(Bridge.Reply r) {
-        if (picking != r) return;   // the page was reloaded meanwhile
+        MainActivity activity = radio.screen;
+        if (picking != r || activity == null) return;   // the page was reloaded meanwhile
         if (Build.VERSION.SDK_INT <= 30 && !locationOn()) { explain(LinkProblem.LOCATION_OFF, r); return; }
         BluetoothLeScanner scanner = adapter().getBluetoothLeScanner();
         if (scanner == null) { explain(LinkProblem.BT_OFF, r); return; }
         List<String> ids = new ArrayList<>(), names = new ArrayList<>();
+        Map<String, Integer> kinds = new HashMap<>();   // of address: needed to find a node again that is not paired
         ArrayAdapter<String> rows = new ArrayAdapter<>(activity, android.R.layout.simple_list_item_1);
         TextView hint = new TextView(activity);
         int pad = Math.round(24 * activity.getResources().getDisplayMetrics().density);
@@ -252,6 +261,7 @@ class BleLink {
                 main.removeCallbacks(empty);
                 hint.setText("");
                 String id = s.getDevice().getAddress();
+                if (Build.VERSION.SDK_INT >= 35) kinds.put(id, s.getDevice().getAddressType());
                 String shown = name == null ? "Unnamed node (" + id + ")" : name;
                 int at = ids.indexOf(id);
                 if (at < 0) {
@@ -272,6 +282,7 @@ class BleLink {
                     String id = ids.get(i);
                     forgive(id);
                     prefs.edit().putString(id, names.get(i)).apply();
+                    if (kinds.containsKey(id)) types.edit().putInt(id, kinds.get(id)).apply();
                     r.ok(json(id, names.get(i)).toString());
                 })
                 .setView(hint)
@@ -296,7 +307,8 @@ class BleLink {
     }
 
     /** The nodes picked before: the page may reconnect to these by itself. */
-    String known() {
+    @Override
+    public String known() {
         JSONArray a = new JSONArray();
         for (Map.Entry<String, ?> e : prefs.getAll().entrySet()) a.put(json(e.getKey(), String.valueOf(e.getValue())));
         return a.toString();
@@ -304,20 +316,71 @@ class BleLink {
 
     // ---- the link ----
 
-    void connect(String id, Bridge.Reply r) { connect(id, false, r); }
-
-    /** Answers ok when the node takes data, so after its PIN. asked: by the user, just now. */
-    void connect(String id, boolean asked, Bridge.Reply r) {
+    /** Answers ok when the node takes data, so after its PIN. */
+    @Override
+    public void connect(String id, boolean asked, Bridge.Reply r) {
+        boolean same = id.equals(wanted);
+        if (same && step == Step.UP) { r.ok(""); return; }   // it stayed while the page was away
+        if (same && auto && step != Step.OFF && (step != Step.LINK || !visible)) {   // on its way already
+            Bridge.Reply old = connecting;
+            connecting = r;
+            if (old != null) old.fail("closed");
+            return;
+        }
+        boolean was = step == Step.UP;
         end("closed");
+        if (was) radio.lost(MeshStore.BLE);
         connecting = r;
         wanted = id;
-        if (!visible) { held = () -> connect(id, asked, r); return; }
-        ready(false, asked, p -> { if (connecting == r) drop(p); }, () -> { if (connecting == r) open(id, asked); });
+        auto = false;
+        if (!visible) {
+            if (radio.held() && quiet(id)) start(id, false, true); else held = () -> connect(id, asked, r);
+            return;
+        }
+        start(id, asked, false);
     }
 
-    /** Out of sight nothing new is started: the page would go on trying, and Android may show windows. */
-    void visible(boolean now) {
+    private void start(String id, boolean asked, boolean byItself) {
+        Bridge.Reply r = connecting;
+        ready(false, asked, p -> { if (connecting == r) drop(p); }, () -> { if (connecting == r) open(id, asked, byItself); });
+    }
+
+    /** Android finds the node whenever it is there: cheaper than trying, and it never gives up. */
+    @Override
+    public void await(String id) {
+        if (step != Step.OFF || connecting != null || held != null) return;
+        wanted = id;
+        if (!isOn()) { drop(LinkProblem.BT_OFF); return; }
+        if (!has(need(false))) { drop(LinkProblem.NEED_PERMISSION); return; }
+        if (!quiet(id)) { drop(id.equals(keyLost) ? LinkProblem.KEY_LOST : LinkProblem.PAIRING); return; }
+        start(id, false, true);
+    }
+
+    /** It can be reached without Android showing a window. */
+    private boolean quiet(String id) {
+        try {
+            return !id.equals(keyLost) && (OPEN.equals(pins.getString(id, ""))
+                    || device(id).getBondState() == BluetoothDevice.BOND_BONDED);
+        } catch (RuntimeException e) { return false; }
+    }
+
+    private BluetoothDevice device(String id) {
+        int type = types.getInt(id, -1);
+        if (Build.VERSION.SDK_INT >= 33 && (type == BluetoothDevice.ADDRESS_TYPE_PUBLIC || type == BluetoothDevice.ADDRESS_TYPE_RANDOM))
+            return adapter().getRemoteLeDevice(id, type);
+        return adapter().getRemoteDevice(id);
+    }
+
+    /** Out of sight only what needs no window is started. */
+    @Override
+    public void visible(boolean now) {
         visible = now;
+        if (now && auto && step == Step.LINK && connecting != null) {   // somebody looks now: the quick way
+            Bridge.Reply r = connecting;
+            connecting = null;
+            connect(wanted, false, r);
+            return;
+        }
         Runnable h = held;
         if (!now || h == null) return;
         held = null;
@@ -325,9 +388,10 @@ class BleLink {
         h.run();
     }
 
-    private void open(String id, boolean asked) {
+    private void open(String id, boolean asked, boolean byItself) {
+        auto = byItself;
         try {
-            BluetoothDevice d = adapter().getRemoteDevice(id);
+            BluetoothDevice d = device(id);
             int bond = d.getBondState();
             if (asked) forgive(id);
             String pin = pins.getString(id, "");
@@ -337,13 +401,13 @@ class BleLink {
             }
             if (bond == BluetoothDevice.BOND_NONE) {
                 if (pin.startsWith(REFUSED)) { drop(LinkProblem.PAIRING); return; }
-                if (!OPEN.equals(pin)) pinWindowInFront();
+                if (!OPEN.equals(pin) && !auto) pinWindowInFront();
             }
             if (bond != BluetoothDevice.BOND_BONDING) { pairing = null; pushed = false; }
             step = Step.LINK;
             refreshed = changed = false;
-            main.postDelayed(connectTimeout, CONNECT_MS);
-            gatt = d.connectGatt(activity, false, callback, BluetoothDevice.TRANSPORT_LE);
+            if (!auto) main.postDelayed(connectTimeout, CONNECT_MS);
+            gatt = d.connectGatt(c, auto, callback, BluetoothDevice.TRANSPORT_LE);
             if (gatt == null) drop("Bluetooth could not start the connection");
         } catch (IllegalArgumentException | SecurityException e) {
             drop(String.valueOf(e.getMessage()));
@@ -355,7 +419,7 @@ class BleLink {
      * looked for devices in the last minute. So look, for a moment.
      */
     private void pinWindowInFront() {
-        if (Build.VERSION.SDK_INT >= 31 && !activity.has(Manifest.permission.BLUETOOTH_SCAN)) return;
+        if (Build.VERSION.SDK_INT >= 31 && !has(Manifest.permission.BLUETOOTH_SCAN)) return;
         BluetoothAdapter a = adapter();
         try {
             if (a.startDiscovery()) main.postDelayed(() -> {
@@ -402,6 +466,7 @@ class BleLink {
     }
 
     private void pair() {
+        if (!visible) { drop(LinkProblem.PAIRING); return; }   // Android would ask for a PIN out of the blue
         step = Step.PAIRING;
         asksPin();
         pushed = true;
@@ -411,7 +476,7 @@ class BleLink {
     private void asksPin() {
         pairing = wanted;
         pins.edit().putString(wanted, ASKS).apply();
-        onProblem.accept(LinkProblem.PIN_WAIT);
+        radio.problem(LinkProblem.PIN_WAIT);
     }
 
     private boolean bonding() { return gatt != null && gatt.getDevice().getBondState() == BluetoothDevice.BOND_BONDING; }
@@ -444,7 +509,8 @@ class BleLink {
         if (gatt.getDevice().getBondState() == BluetoothDevice.BOND_NONE) pins.edit().putString(wanted, OPEN).apply();
         Bridge.Reply r = connecting;
         connecting = null;
-        r.ok("");
+        radio.up(MeshStore.BLE, wanted, r != null);
+        if (r != null) r.ok("");
     }
 
     private static boolean isAuth(int status) {
@@ -485,15 +551,11 @@ class BleLink {
         else drop("a Bluetooth write got no answer");
     }
 
-    /** They are on since check(). */
-    void startNotifications(Bridge.Reply r) {
-        if (step == Step.UP) r.ok(""); else r.fail("not connected");
-    }
-
+    @Override
     @SuppressWarnings("deprecation")
-    void write(byte[] b, Bridge.Reply r) {
+    public void write(byte[] b, Bridge.Reply r) {
         if (step != Step.UP) { r.fail("not connected"); return; }
-        if (writing != null) { r.fail("busy"); return; }   // the page sends one at a time
+        if (writing != null) { r.fail("busy"); return; }   // Relay sends one at a time
         rx.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
         rx.setValue(b);
         writing = r;
@@ -501,18 +563,12 @@ class BleLink {
         main.postDelayed(writeTimeout, WRITE_MS);
     }
 
-    /** Closed by us: the page is not told. */
-    void close() {
+    @Override
+    public void close() {
         picking = null;
         if (dialog != null) dialog.dismiss();
         dialog = null;
         end("closed");
-    }
-
-    void destroy() {
-        close();
-        activity.unregisterReceiver(receiver);
-        main.removeCallbacksAndMessages(null);
     }
 
     private void end(String why) {
@@ -533,16 +589,15 @@ class BleLink {
         if (w != null) w.fail(why);
     }
 
-    /** Lost: whoever waits is told, and the page if the link had been up. */
-    private void drop(String why) {
+    /** Lost: whoever waits is told. */
+    private void drop(String why) { drop(why, null); }
+    private void drop(LinkProblem p) { drop(p.json(), p); }
+
+    private void drop(String why, LinkProblem p) {
         boolean was = step == Step.UP;
         end(why);
-        if (was) bridge.bleLost();
-    }
-
-    private void drop(LinkProblem p) {
-        drop(p.json());
-        onProblem.accept(p);
+        if (p != null) radio.problem(p);
+        if (was) radio.lost(MeshStore.BLE); else radio.failed();
     }
 
     // ---- news from Android ----
@@ -553,7 +608,7 @@ class BleLink {
         public void onReceive(Context c, Intent i) {
             if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(i.getAction())) {
                 int s = i.getIntExtra(BluetoothAdapter.EXTRA_STATE, 0);
-                if (s == BluetoothAdapter.STATE_ON) onProblem.accept(null);
+                if (s == BluetoothAdapter.STATE_ON) radio.problem(null);
                 else if (s != BluetoothAdapter.STATE_TURNING_ON) {
                     if (searchFailed != null) searchFailed.run();
                     if (gatt != null) drop(LinkProblem.BT_OFF);
@@ -582,7 +637,7 @@ class BleLink {
             if (id.equals(pairing)) pairing = null;
             forgive(id);
             if (!ours) return;
-            onProblem.accept(null);
+            radio.problem(null);
             if (step == Step.UP) return;
             main.removeCallbacks(connectTimeout);
             main.postDelayed(connectTimeout, PAIRED_MS);
@@ -599,9 +654,10 @@ class BleLink {
         @Override
         public void onConnectionStateChange(BluetoothGatt g, int status, int state) {
             on(g, () -> {
-                if (state == BluetoothProfile.STATE_DISCONNECTED) disconnected(status);
+                if (state == BluetoothProfile.STATE_DISCONNECTED) { disconnected(status); return; }
+                if (auto && step == Step.LINK) main.postDelayed(connectTimeout, CONNECT_MS);   // found: from here on it must get on
                 // Frames are up to ~180 bytes and must fit one packet each.
-                else if (state == BluetoothProfile.STATE_CONNECTED && step == Step.LINK && !g.requestMtu(517)) discover();
+                if (state == BluetoothProfile.STATE_CONNECTED && step == Step.LINK && !g.requestMtu(517)) discover();
             });
         }
         @Override
@@ -652,6 +708,6 @@ class BleLink {
         @Override
         public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] v) { got(g, v); }
 
-        private void got(BluetoothGatt g, byte[] v) { on(g, () -> bridge.bleData(v)); }
+        private void got(BluetoothGatt g, byte[] v) { on(g, () -> { if (step == Step.UP) radio.got(MeshStore.BLE, v); }); }
     };
 }

@@ -9,14 +9,99 @@
     <string name="w_status">Radio status</string>
     <string name="w_status_about">When your radio was last heard from, and its battery</string>
 
+    <string name="w_map">Mesh map</string>
+    <string name="w_map_about">The nodes of your mesh on a street map</string>
+    <string name="w_latest">Heard last</string>
+    <string name="w_latest_about">The nodes your radio heard last, and when</string>
+    <string name="w_signal">Signal</string>
+    <string name="w_signal_about">How well your radio hears its direct neighbors</string>
+    <string name="w_node">Follow a node</string>
+    <string name="w_node_about">One node: when it was heard, how far and which way</string>
+    <string name="w_chat">One chat</string>
+    <string name="w_chat_about">The latest messages of one channel or contact</string>
+    <string name="w_power">Radio battery</string>
+    <string name="w_power_about">Its charge now and over the last week</string>
+    <string name="w_traffic">Mesh traffic</string>
+    <string name="w_traffic_about">Packets your radio heard, hour by hour</string>
+
     <string name="w_open">Open WadaDroid and connect your radio</string>
+    <string name="w_open_short">Tap to connect</string>
+    <string name="w_connected_short">Connected</string>
+    <string name="w_nothing_heard">No nodes heard yet</string>
+    <string name="w_no_direct">Nobody heard directly in the last 24 hours</string>
+    <string name="w_direct">direct</string>
+    <string name="w_pick_node">Tap to choose a node</string>
+    <string name="w_pick_chat">Tap to choose a chat</string>
+    <string name="w_node_gone">No longer known to your radio</string>
+    <string name="w_never_heard">Not heard yet</string>
+    <string name="w_heard_at">Heard %1$s</string>
+    <string name="w_from_radio">%1$s %2$s of your radio</string>
+    <string name="w_from_phone">%1$s %2$s of this phone</string>
+    <string name="w_from_phone_then">%1$s %2$s of where this phone was %3$s</string>
+    <string name="w_shares_none">Shares no position</string>
+    <string name="w_no_battery">No reading</string>
+    <string name="w_week">Last 7 days</string>
+    <string name="w_busiest">most in an hour: %1$d</string>
+    <string name="w_no_traffic">Nothing heard in the last 24 hours</string>
+    <string name="w_day_ago">24 h ago</string>
+    <string name="w_now">now</string>
+    <string name="w_osm" translatable="false">© OpenStreetMap contributors</string>
+    <string name="w_no_map">No map of this place on this phone yet. Open the app once with internet to get it.</string>
+    <string name="w_none_placed">No node shares its position</string>
+    <string name="w_around_phone">Seen from this phone</string>
+    <string name="w_around_phone_then">Seen from where this phone was %1$s</string>
+    <string name="w_unplaced_short">+%1$d not placed</string>
+    <string name="w_you">You</string>
+    <string name="w_added">%1$s is on your home screen</string>
+    <string name="n_chat">Person</string>
+    <string name="n_repeater">Repeater</string>
+    <string name="n_room">Room</string>
+    <string name="n_sensor">Sensor</string>
+    <string name="wind_n">north</string>
+    <string name="wind_ne">northeast</string>
+    <string name="wind_e">east</string>
+    <string name="wind_se">southeast</string>
+    <string name="wind_s">south</string>
+    <string name="wind_sw">southwest</string>
+    <string name="wind_w">west</string>
+    <string name="wind_nw">northwest</string>
+    <plurals name="w_hops">
+        <item quantity="one">%1$d hop</item>
+        <item quantity="other">%1$d hops</item>
+    </plurals>
+    <plurals name="w_packets">
+        <item quantity="one">%1$d packet in 24 h</item>
+        <item quantity="other">%1$d packets in 24 h</item>
+    </plurals>
+    <plurals name="w_listened">
+        <item quantity="one">Your radio was connected in %1$d of 24 hours</item>
+        <item quantity="other">Your radio was connected in %1$d of 24 hours</item>
+    </plurals>
+
+    <string name="ps_node">Choose a node to follow</string>
+    <string name="ps_chat">Choose a chat</string>
+    <string name="ps_none">Connect your radio in WadaDroid first. Then its nodes and chats are listed here.</string>
+
+    <string name="wall">Mesh radar</string>
+    <string name="wall_about">The nodes around your radio. It shows no names, because others can see your lock screen.</string>
+    <string name="wall_none">This phone has no live wallpapers</string>
+
+    <string name="r_channel">Radio connection</string>
+    <string name="r_channel_about">Shown while WadaDroid stays connected for your widgets or radar wallpaper</string>
+    <string name="r_radio">your radio</string>
+    <string name="r_connected">Connected to %1$s</string>
+    <string name="r_waiting">Waiting for %1$s</string>
+    <string name="r_bluetooth_off">Bluetooth is off</string>
+    <string name="r_needs_you">Open WadaDroid to reach %1$s</string>
+    <string name="r_why">Keeps your widgets and radar wallpaper up to date</string>
+    <string name="r_stop">Stop</string>
     <string name="w_as_of">as of %1$s</string>
     <string name="w_connected">Connected, %1$s</string>
     <string name="w_battery">Battery %1$d%%, %2$s V</string>
-    <string name="w_no_messages">No messages yet</string>
+    <string name="w_no_messages">New messages will show here</string>
     <string name="w_you_to">You to %1$s</string>
     <string name="w_in">%1$s in %2$s</string>
-    <string name="w_no_position">Your radio has no position: set it in the settings to see where the nodes are</string>
+    <string name="w_no_position">Your radio has no position. Set it in its settings, or allow Location on the map, to see where the nodes are.</string>
     <string name="w_nearest">Nearest: %1$s</string>
     <string name="w_unplaced">%1$d without a position</string>
     <string name="w_ring">Outer ring: %1$s</string>
@@ -73,6 +158,8 @@
     <string name="ws_credit"><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, values rounded.</string>
     <string name="ws_credit_places">Place names from <a href="https://www.geonames.org">GeoNames</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</string>
     <string name="ws_save">Save</string>
+    <string name="ws_need_place">Choose a place for the forecast first</string>
+    <string name="ws_need_one">Choose at least one source</string>
 
     <string name="ms_title">Messages widget</string>
     <string name="ms_about">Anyone who sees your home screen can read this widget.</string>
@@ -81,6 +168,11 @@
 
     <!-- What the list of widgets shows before one is added. -->
     <string name="w_sample_nodes">6 nodes</string>
+    <string name="w_sample_hill">Hilltop</string>
+    <string name="w_sample_channel">Public</string>
+    <string name="w_sample_heard">Heard 14:31</string>
+    <string name="w_sample_where">2.4 mi northeast of your radio</string>
+    <string name="w_sample_packets">312 packets in 24 h</string>
     <string name="w_sample_as_of">as of 14:32</string>
     <string name="w_sample_radio">My radio</string>
     <string name="w_sample_state">as of 14:32, 87%</string>

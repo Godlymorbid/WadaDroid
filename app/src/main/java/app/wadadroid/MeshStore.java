@@ -4,6 +4,7 @@ package app.wadadroid;
 import android.content.Context;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.PowerManager;
 import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
@@ -25,11 +26,13 @@ import java.util.List;
 final class MeshStore {
     static final int BLE = 0, SERIAL = 1, WS = 2;
     private static final int NONE = -1, EVERYTHING = -1;
-    private static final long GAP = 30000, GAP_UNSEEN = 300000;   // between two updates; without any widget
+    private static final long GAP = 30000, GAP_UNSEEN = 300000;   // between two updates; without any widget, or only traffic
+    private static final long SOON = 3000;    // contacts and waiting messages come in a burst
     private static final int MAX_EARLY = 64;
     private static final String RADIO = "radio";   // the file of the radio that the widgets show
 
     private static MeshStore one;
+    static volatile boolean rests;            // the app runs for the widgets alone: no drawing for a dark screen
     private static volatile boolean linked;   // false in a new process, which has no link
 
     private final Context c;
@@ -40,8 +43,10 @@ final class MeshStore {
     private MeshData data;                                  // null until the radio has said which one it is
     private final List<byte[]> early = new ArrayList<>();   // what passed before that; byte 0 is 1 for "to the radio"
     private int changed;
+    private int undrawn;                                    // came in while the screen was dark
     private long shown;
-    private boolean queued, unsaved;
+    private boolean unsaved;
+    private long due;                                       // when the next update is planned; 0 = none
     private final Runnable later = () -> guarded(this::show);
 
     static synchronized MeshStore get(Context c) {
@@ -81,10 +86,18 @@ final class MeshStore {
         });
     }
 
-    /** Forget what the widgets keep, of every radio: wadamesh does not say when the user deletes a chat. */
+    /** The screen went on: show what came in meanwhile. */
+    void lit() { run(() -> { if ((changed | undrawn) != 0) show(); }); }
+
+    /** Forget the messages that the widgets keep, of every radio: wadamesh does not say when the user deletes a chat. */
     void clear() {
         run(() -> {
-            files.clear();
+            for (String name : files.names()) {
+                MeshData d = name.endsWith(".json") ? load(files, name) : new MeshData();
+                d.messages.clear();
+                d.weather.clear();
+                if (d.key.isEmpty() || !write(name, d)) files.drop(name);
+            }
             if (data != null) { data.messages.clear(); data.weather.clear(); unsaved = true; }
             changed = EVERYTHING;
             show();
@@ -92,6 +105,8 @@ final class MeshStore {
     }
 
     // ---- on the store's own thread ----
+
+    void work(Runnable r) { run(r); }
 
     private void run(Runnable r) { work.post(() -> guarded(r)); }
 
@@ -119,8 +134,8 @@ final class MeshStore {
         byte[] b = bytes.clone();
         run(() -> {
             if (kind != link || b.length == 0) return;
-            // Over Wi-Fi a node answers without the mark and length that USB has.
-            if (kind == BLE || kind == WS && !toRadio && !marked(b)) frame(b, toRadio);
+            // Over Wi-Fi a node answers without the mark and length that the page sends. The others are frames already.
+            if (kind != WS || !toRadio && !marked(b)) frame(b, toRadio);
             else (toRadio ? out : in).add(b);
         });
     }
@@ -157,35 +172,41 @@ final class MeshStore {
         if (toRadio) { data.out(b); return; }
         changed |= data.in(b, System.currentTimeMillis());
         unsaved = true;
-        if (changed == 0 || queued) return;
-        queued = true;
-        long gap = WidgetKit.any(c) ? GAP : GAP_UNSEEN;
-        // A few seconds at least: contacts and waiting messages come in a burst.
-        work.postDelayed(later, Math.max(3000, shown == 0 ? 0 : shown + gap - SystemClock.elapsedRealtime()));
+        if (changed == 0) return;
+        boolean seen = WidgetKit.any(c) || (changed & MeshData.NODES) != 0 && RadarWallpaper.isSet(c), now = seen && (changed & (MeshData.MESSAGES | MeshData.WEATHER)) != 0;   // these are rare
+        long t = SystemClock.elapsedRealtime(), at = Math.max(t + SOON, now || shown == 0 ? 0 : shown + (seen && changed != MeshData.TRAFFIC ? GAP : GAP_UNSEEN));
+        if (due != 0 && due <= at) return;
+        due = at;
+        work.removeCallbacks(later);
+        work.postDelayed(later, at - t);
     }
 
     private void show() {
         work.removeCallbacks(later);
-        queued = false;
+        due = 0;
         shown = SystemClock.elapsedRealtime();
-        int what = changed;
-        changed = 0;
+        int what = changed | undrawn;
+        boolean nodes = (changed & MeshData.NODES) != 0;
+        changed = undrawn = 0;
         if (data != null && unsaved && !data.key.isEmpty()) save();
+        if (nodes) RadarWallpaper.changed();
         if (what == 0 || !WidgetKit.any(c)) return;
+        if (rests && !c.getSystemService(PowerManager.class).isInteractive()) { undrawn = what; return; }   // see lit()
         MeshData d = data != null ? data : read(c);
-        if ((what & MeshData.NODES) != 0) WidgetBase.drawAll(c, new RadarWidget(), d);
-        if ((what & (MeshData.NODES | MeshData.STATUS)) != 0) WidgetBase.drawAll(c, new StatusWidget(), d);
-        if ((what & MeshData.MESSAGES) != 0) WidgetBase.drawAll(c, new MessagesWidget(), d);
-        if ((what & MeshData.WEATHER) != 0) WidgetBase.drawAll(c, new WeatherWidget(), d);
+        for (WidgetBase w : WidgetKit.ALL) if ((what & w.shows()) != 0) WidgetBase.drawAll(c, w, d);
+        Log.i(WidgetKit.TAG, "drawn for " + what + ": " + d.nodes.size() + " nodes, " + d.messages.size() + " messages" + (linked ? "" : ", no link"));
     }
 
     private void save() {
         String name = file(data.key);
-        try {
-            if (!files.put(name, data.toJson().toString().getBytes(StandardCharsets.UTF_8))) return;
-        } catch (JSONException e) { Log.w(WidgetKit.TAG, "save", e); return; }
+        if (!write(name, data)) return;
         unsaved = false;
         if (!name.equals(WidgetKit.prefs(c).getString(RADIO, ""))) WidgetKit.prefs(c).edit().putString(RADIO, name).apply();
+    }
+
+    private boolean write(String name, MeshData d) {
+        try { return files.put(name, d.toJson().toString().getBytes(StandardCharsets.UTF_8)); }
+        catch (JSONException e) { Log.w(WidgetKit.TAG, "save", e); return false; }
     }
 
     // ---- for the widgets ----

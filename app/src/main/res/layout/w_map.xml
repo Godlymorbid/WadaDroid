@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/WidgetRoot" android:theme="@style/WidgetTheme" android:id="@android:id/background">
+    <ImageView android:id="@+id/map" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" />
+    <TextView android:id="@+id/count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|start" android:layout_margin="6dp" android:paddingStart="6dp" android:paddingEnd="6dp" android:background="@drawable/w_chip" android:textColor="@color/w_text" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/credit" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|end" android:layout_margin="6dp" android:paddingStart="4dp" android:paddingEnd="4dp" android:background="@drawable/w_chip" android:text="@string/w_osm" android:textColor="@color/w_text" android:textSize="10sp" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:gravity="center" android:padding="12dp" android:textColor="@color/w_dim" android:textSize="12sp" android:maxLines="5" android:ellipsize="end" />
+</FrameLayout>

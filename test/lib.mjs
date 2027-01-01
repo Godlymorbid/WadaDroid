@@ -66,7 +66,7 @@ const restart = () => { sh('shell', 'am', 'force-stop', 'app.wadadroid'); sh('sh
 // Close it before clearing it: Android kills a cleared task a little later, and would hit the new one.
 const fresh = async () => { sh('shell', 'am', 'force-stop', 'app.wadadroid'); await sleep(1000); sh('shell', 'pm', 'clear', 'app.wadadroid'); await sleep(1000); return restart(); };
 const mode = () => js(`document.getElementById('mode').textContent`);
-const connected = via => until(`/Connected: Mock Node over ${via}/i.test(document.getElementById('mode').textContent)`, 20000);
+const connected = via => until(`/Connected: (Mock|Test) Node over ${via}/i.test(document.getElementById('mode').textContent)`, 20000);
 // Again until it has worked: right after a start the UI misses some taps.
 async function leave(t) {
   for (let i = 0; i < 5 && await js(`!!wadamesh.findText(${JSON.stringify(t)})`); i++) { await tapText(t); await sleep(1500); }
@@ -74,4 +74,42 @@ async function leave(t) {
 }
 // Android's own word for it, not the page's.
 const keyboard = () => /mInputShown=true/.test(sh('shell', 'dumpsys', 'input_method'));
-export { leave, keyboard, attach, sh, sleep, check, must, finish, js, cdp, until, tapCss, tapText, tapEl, shot, running, restart, fresh, mode, connected };
+const plane = on => sh('shell', 'cmd connectivity airplane-mode ' + (on ? 'enable' : 'disable'));
+const screen = () => { sh('shell', 'uiautomator dump /sdcard/ui.xml'); return sh('shell', 'cat /sdcard/ui.xml'); };
+const texts = xml => [...xml.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map(m => m[1]);
+async function press(pattern, tries = 8) {   // a button of Android's own, or of the launcher
+  for (let i = 0; i < tries; i++, await sleep(700)) {
+    const m = screen().match(new RegExp(`(?:text|content-desc)="(?:${pattern})"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, 'i'));
+    if (m) { sh('shell', `input tap ${(+m[1] + +m[3]) >> 1} ${(+m[2] + +m[4]) >> 1}`); await sleep(1200); return true; }
+  }
+  return false;
+}
+const home = async () => {   // the launcher puts new widgets on its last page
+  sh('shell', 'input keyevent HOME'); await sleep(2000);
+  for (let i = 0; i < 3 && !screen().includes('app.wadadroid'); i++) { sh('shell', 'input swipe 900 1500 150 1500 200'); await sleep(1500); }
+};
+const shows = async (pattern, ms = 15000) => { const end = Date.now() + ms; let t; do { t = texts(screen()).join(' | '); if (pattern.test(t)) return t; await sleep(700); } while (Date.now() < end); return ''; };
+const app = async () => { sh('shell', 'am start -W -n app.wadadroid/.MainActivity'); await sleep(1500); };
+/** An emulator's home screen without the widgets of earlier tests. */
+async function emptyHome() {
+  const launcher = sh('shell', 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME').split('\n').at(-1).split('/')[0];
+  sh('shell', 'pm clear ' + launcher); sh('shell', 'input keyevent HOME'); await sleep(4000);
+}
+/** The app, connected to the radio in software, without any widget. */
+async function withRadio(port) {
+  await emptyHome(); await fresh(); await running();
+  sh('shell', `run-as app.wadadroid sh -c 'echo 10.0.2.2:${port} > files/test-radio'`);
+  sh('shell', 'pm grant app.wadadroid android.permission.POST_NOTIFICATIONS');
+  await restart(); must('the UI starts', await running()); await sleep(1500); await leave('Skip');
+  await tapEl('#btn-connect'); await sleep(700); await tapEl('[data-kind="ble"]');
+  must('connected', await connected('Bluetooth'), await mode());
+}
+/** Puts a widget on the home screen the way a user does it from the app. */
+async function pin(name) {
+  await tapEl('#btn-more'); await sleep(600); await tapEl('#wd-widgets'); await sleep(900);
+  for (let i = 0; i < 4 && !texts(screen()).includes(name); i++) { sh('shell', 'input swipe 500 1500 500 1000 300'); await sleep(700); }
+  const ok = await press(name, 2) && await press('Add to home screen|Add automatically|Add');
+  await sleep(1200);
+  return ok;
+}
+export { plane, screen, texts, press, home, shows, app, pin, emptyHome, withRadio, leave, keyboard, attach, sh, sleep, check, must, finish, js, cdp, until, tapCss, tapText, tapEl, shot, running, restart, fresh, mode, connected };

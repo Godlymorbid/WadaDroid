@@ -24,13 +24,15 @@ import java.util.TreeMap;
  */
 final class MeshData {
     /** What a frame changed. */
-    static final int NODES = 1, MESSAGES = 2, STATUS = 4, WEATHER = 8;
+    static final int NODES = 1, MESSAGES = 2, STATUS = 4, WEATHER = 8, TRAFFIC = 16;
     static final int CHAT = 1, REPEATER = 2, ROOM = 3, SENSOR = 4;
     static final int UNKNOWN = -1;
 
     private static final String CONSOLE = "4d455348434d";   // wadamesh's local console, shown as a contact
-    private static final int MAX_NODES = 1000, MAX_MESSAGES = 40, MAX_TEXT = 400, MAX_POSTS = 20;
-    private static final long DAY = 86400000L, RAW_MS = 5000;
+    private static final int MAX_NODES = 1000, MAX_MESSAGES = 200, MAX_TEXT = 400, MAX_POSTS = 20;
+    private static final long DAY = 86400000L, HOUR = 3600000L, RAW_MS = 5000;
+    private static final int MAX_HOURS = 48, MAX_READINGS = 400;
+    private static final long READING_GAP = 1200000;
 
     static final class Node {
         final String key;
@@ -41,6 +43,7 @@ final class MeshData {
         long heard;            // 0 = not known
         int hops = UNKNOWN;    // of the last advert, or else of the route to it
         float snr = Float.NaN; // only when heard straight from the node
+        long advert;           // the stamp of the advert that hops and snr are from; not saved
         Node(String key) { this.key = key; }
         boolean placed() { return lat != 0 || lon != 0; }
     }
@@ -73,6 +76,9 @@ final class MeshData {
     final Map<Integer, String> channels = new TreeMap<>();
     final List<Message> messages = new ArrayList<>();          // oldest first
     final Map<String, Post> weather = new LinkedHashMap<>();   // by channel name
+    /** Packets the radio heard, by hour since 1970. An hour that is missing: nobody listened. */
+    final TreeMap<Long, Integer> traffic = new TreeMap<>();
+    final List<long[]> battery = new ArrayList<>();            // {time, millivolts}, oldest first
 
     // ---- this connection only ----
     private Frame asked;             // the command that has no answer yet (wadamesh sends one at a time)
@@ -80,8 +86,10 @@ final class MeshData {
     private boolean wholeList;
     private long listed;
     private long clockOffset = Long.MIN_VALUE;   // phone's clock minus the radio's, ms
+    private long radioClock;         // the radio's own, seconds, when it was last read
     private String rawKey = "";      // the last raw advert, which comes just before its 0x80 or 0x8A
     private int rawHops;
+    private long rawStamp;
     private float rawSnr;
     private long rawAt;
 
@@ -97,6 +105,7 @@ final class MeshData {
         if (frame.length == 0) return 0;
         Frame f = new Frame(frame);
         lastData = now;
+        if (traffic.putIfAbsent(now / HOUR, 0) == null) while (traffic.size() > MAX_HOURS) traffic.pollFirstEntry();
         try {
             int code = f.code();
             if (code == 2 || code == 3 || code >= 0x80) return push(f, code, now);
@@ -140,11 +149,13 @@ final class MeshData {
             case 17: return channel(f, 4, now);
             case 9:
                 // Before the clock is set it counts from an old default: ages would be nonsense.
-                clockOffset = f.u32(1) < 1700000000L ? Long.MIN_VALUE : now - f.u32(1) * 1000;
+                radioClock = f.u32(1);
+                clockOffset = radioClock < 1700000000L ? Long.MIN_VALUE : now - radioClock * 1000;
                 return 0;
             case 12:
                 millivolts = f.u16(1);
                 batteryAt = now;
+                reading(now);
                 return STATUS;
             case 13:
                 board = f.name(20, 40);
@@ -172,6 +183,14 @@ final class MeshData {
             case 32: return channelName(a.u8(1), a.name(2, 32));
             default: return 0;
         }
+    }
+
+    private void reading(long now) {
+        if (batteryPercent() == UNKNOWN) return;
+        long[] last = battery.isEmpty() ? null : battery.get(battery.size() - 1);
+        if (last != null && Math.abs(now - last[0]) < READING_GAP) { last[1] = millivolts; return; }   // its time stays, or it would only ever move on
+        battery.add(new long[]{now, millivolts});
+        if (battery.size() > MAX_READINGS) battery.remove(0);
     }
 
     private void place(int newLat, int newLon) {
@@ -208,7 +227,9 @@ final class MeshData {
                 if (nodes.size() > MAX_NODES) prune(now);
                 return NODES;
             }
-            case 0x88: return raw(f, now);
+            case 0x88:
+                traffic.merge(now / HOUR, 1, Integer::sum);
+                return TRAFFIC | raw(f, now);
             case 0x8F: return nodes.remove(f.hex(1, 32)) == null ? 0 : NODES;
             default: return 0;
         }
@@ -232,7 +253,8 @@ final class MeshData {
         else {
             n.contact = true;
             // When the radio last heard it, also while the phone was away.
-            if (f.size() >= 148 && f.u32(144) > 0 && clockOffset != Long.MIN_VALUE)
+            // A stamp from the radio's future was made before its clock started over: it says nothing.
+            if (f.size() >= 148 && f.u32(144) > 0 && clockOffset != Long.MIN_VALUE && f.u32(144) <= radioClock + 600)
                 n.heard = Math.max(n.heard, Math.min(now, f.u32(144) * 1000 + clockOffset));
         }
         if (nodes.size() > MAX_NODES) prune(now);
@@ -242,7 +264,10 @@ final class MeshData {
     private void heard(Node n, long now) {
         n.heard = now;
         boolean mine = rawKey.equals(n.key) && now - rawAt <= RAW_MS;
-        if (mine) { n.hops = rawHops; n.snr = rawSnr; }
+        if (!mine || n.hops != UNKNOWN && n.advert == rawStamp && rawHops > n.hops) return;   // a repeater's copy of what came straight
+        n.hops = rawHops;
+        n.snr = rawSnr;
+        n.advert = rawStamp;
     }
 
     /**
@@ -258,6 +283,7 @@ final class MeshData {
         if (each == 4 || hops * each > 64 || f.size() < at + 101) return 0;
         rawKey = f.hex(at, 32);
         rawHops = hops;
+        rawStamp = f.u32(at + 32);
         rawSnr = hops == 0 ? f.i8(1) / 4f : Float.NaN;   // else it is the last repeater's
         rawAt = now;
         Node n = nodes.get(rawKey);
@@ -355,6 +381,11 @@ final class MeshData {
         return s != null ? s : "Channel " + index;
     }
 
+    /** Which chat a message belongs to: "c:" and the channel's name, or "p:" and the start of a contact's key. */
+    String chatOf(Message m) { return m.channel >= 0 ? "c:" + where(m) : "p:" + (m.room.isEmpty() ? m.peer : m.room); }
+
+    String chatName(String chat) { return chat.startsWith("c:") ? chat.substring(2) : nameOf(chat.substring(2)); }
+
     String where(Message m) { return m.title.isEmpty() ? channelTitle(m.channel) : m.title; }
 
     /** The name behind a key prefix, or the start of the key. */
@@ -372,6 +403,24 @@ final class MeshData {
 
     /** Ages count from here: while the app was away the nodes did not go silent, nobody listened. */
     long knownAt(long now) { return lastData == 0 ? now : Math.min(now, lastData); }
+
+    /** Heard last first; those never heard are left out. */
+    List<Node> byTime() {
+        List<Node> all = new ArrayList<>();
+        for (Node n : nodes.values()) if (n.heard > 0) all.add(n);
+        all.sort((a, b) -> Long.compare(b.heard, a.heard));
+        return all;
+    }
+
+    /** Heard straight, without a repeater between, since then: the best signal first. */
+    List<Node> bySignal(long since) {
+        List<Node> all = new ArrayList<>();
+        for (Node n : nodes.values()) if (n.heard >= since && n.hops == 0 && !Float.isNaN(n.snr)) all.add(n);
+        all.sort((a, b) -> Float.compare(b.snr, a.snr));
+        return all;
+    }
+
+    static String nameOf(Node n) { return n.name.isEmpty() ? n.key.substring(0, Math.min(8, n.key.length())) : n.name; }
 
     int heardSince(long since) {
         int n = 0;
@@ -411,7 +460,13 @@ final class MeshData {
         a = new JSONArray();
         for (Post p : weather.values())
             a.put(new JSONObject().put("channel", p.channel).put("who", p.who).put("text", p.text).put("at", p.at).put("sent", p.sent));
-        return o.put("weather", a);
+        o.put("weather", a);
+        c = new JSONObject();
+        for (Map.Entry<Long, Integer> e : traffic.entrySet()) c.put(String.valueOf(e.getKey()), e.getValue());
+        o.put("traffic", c);
+        a = new JSONArray();
+        for (long[] r : battery) a.put(r[0]).put(r[1]);
+        return o.put("battery", a);
     }
 
     static MeshData fromJson(JSONObject o) throws JSONException {
@@ -476,6 +531,14 @@ final class MeshData {
             p.sent = x.optLong("sent");
             d.weather.put(p.channel, p);
         }
+        c = o.optJSONObject("traffic");
+        if (c != null)
+            for (java.util.Iterator<String> it = c.keys(); it.hasNext(); ) {
+                String k = it.next();
+                d.traffic.put(Long.parseLong(k), c.getInt(k));
+            }
+        a = o.optJSONArray("battery");
+        for (int i = 0; a != null && i + 1 < a.length(); i += 2) d.battery.add(new long[]{a.getLong(i), a.getLong(i + 1)});
         return d;
     }
 }

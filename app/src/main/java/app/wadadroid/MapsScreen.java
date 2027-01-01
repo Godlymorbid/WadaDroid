@@ -45,7 +45,7 @@ final class MapsScreen {
 
     private void remove(File map) {
         new AlertDialog.Builder(a).setTitle("Remove this map?").setMessage(map.getName() + " is deleted from this app. The file you added it from stays.")
-                .setPositiveButton("Remove", (d, w) -> { a.maps.remove(map.getName()); show(); })
+                .setPositiveButton("Remove", (d, w) -> { a.maps.remove(map.getName()); MapWidget.mapsChanged(); show(); })
                 .setNegativeButton(android.R.string.cancel, null).show();
     }
 
@@ -96,6 +96,7 @@ final class MapsScreen {
             try (InputStream in = a.getContentResolver().openInputStream(u)) {
                 if (in == null) throw new IOException("The file could not be opened.");
                 a.maps.add(in, title, bytes, n -> { p.setProgress((int) (n >> 20)); return !stop.get(); });
+                MapWidget.mapsChanged();
             } catch (IOException | RuntimeException e) {
                 problem = e.getMessage() == null ? "The file could not be read." : e.getMessage();
             }

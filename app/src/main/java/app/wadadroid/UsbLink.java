@@ -38,8 +38,8 @@ class UsbLink {
     private static final String ACTION_PERMISSION = "app.wadadroid.USB_PERMISSION";
     private static final int WRITE_MS = 3000;
 
-    private final MainActivity activity;
-    private final Bridge bridge;
+    private final Context c;
+    private final Radio radio;
     private final UsbManager usb;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService usbThread = Executors.newSingleThreadExecutor();
@@ -53,13 +53,13 @@ class UsbLink {
         @Override public void onReceive(Context c, Intent i) { check(); }
     };
 
-    UsbLink(MainActivity activity, Bridge bridge) {
-        this.activity = activity;
-        this.bridge = bridge;
-        usb = activity.getSystemService(UsbManager.class);
+    UsbLink(Context c, Radio radio) {
+        this.c = c;
+        this.radio = radio;
+        usb = c.getSystemService(UsbManager.class);
         IntentFilter f = new IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED);
-        if (Build.VERSION.SDK_INT >= 33) activity.registerReceiver(unplugged, f, Context.RECEIVER_NOT_EXPORTED);
-        else activity.registerReceiver(unplugged, f);
+        if (Build.VERSION.SDK_INT >= 33) c.registerReceiver(unplugged, f, Context.RECEIVER_NOT_EXPORTED);
+        else c.registerReceiver(unplugged, f);
     }
 
     private List<UsbSerialDriver> drivers() { return UsbSerialProber.getDefaultProber().findAllDrivers(usb); }
@@ -80,6 +80,7 @@ class UsbLink {
     }
 
     void pick(Bridge.Reply r) {
+        if (radio.screen == null) { r.fail("cancelled"); return; }
         List<UsbSerialDriver> all = drivers();
         if (all.isEmpty()) {
             explain("No USB radio found",
@@ -93,7 +94,7 @@ class UsbLink {
             names[i] = d.getProductName() != null ? d.getProductName() : d.getDeviceName();
         }
         boolean[] picked = {false};
-        show(new AlertDialog.Builder(activity).setTitle("Choose the radio")
+        show(new AlertDialog.Builder(radio.screen).setTitle("Choose the radio")
                 .setItems(names, (dlg, i) -> { picked[0] = true; allow(all.get(i).getDevice(), r); })
                 .setOnDismissListener(dlg -> { if (!picked[0]) r.fail("cancelled"); }));
     }
@@ -105,7 +106,8 @@ class UsbLink {
 
     /** The page says nothing when picking fails, so this does. */
     private void explain(String title, String text, Bridge.Reply r) {
-        show(new AlertDialog.Builder(activity).setTitle(title).setMessage(text)
+        if (radio.screen == null) { r.fail(title); return; }
+        show(new AlertDialog.Builder(radio.screen).setTitle(title).setMessage(text)
                 .setPositiveButton(android.R.string.ok, null)
                 .setOnDismissListener(d -> r.fail(title)));
     }
@@ -123,21 +125,24 @@ class UsbLink {
             }
         };
         IntentFilter f = new IntentFilter(ACTION_PERMISSION);
-        if (Build.VERSION.SDK_INT >= 33) activity.registerReceiver(permission, f, Context.RECEIVER_NOT_EXPORTED);
-        else activity.registerReceiver(permission, f);
+        if (Build.VERSION.SDK_INT >= 33) c.registerReceiver(permission, f, Context.RECEIVER_NOT_EXPORTED);
+        else c.registerReceiver(permission, f);
         // Mutable: the system adds the device and the answer to this intent.
         int flags = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
-        usb.requestPermission(d, PendingIntent.getBroadcast(activity, 0,
-                new Intent(ACTION_PERMISSION).setPackage(activity.getPackageName()), flags));
+        usb.requestPermission(d, PendingIntent.getBroadcast(c, 0,
+                new Intent(ACTION_PERMISSION).setPackage(c.getPackageName()), flags));
     }
 
     private void forget() {
-        if (permission != null) activity.unregisterReceiver(permission);
+        if (permission != null) c.unregisterReceiver(permission);
         permission = null;
     }
 
     void open(String name, int baud, Bridge.Reply r) {
+        UsbSerialPort now = port;
+        if (now != null && now.getDriver().getDevice().getDeviceName().equals(name)) { r.ok(""); return; }   // it stayed while the page was away
         close();
+        if (now != null) radio.lost(MeshStore.SERIAL);
         int mine = generation;
         usbThread.execute(() -> {
             if (mine != generation) { r.fail("closed"); return; }
@@ -147,6 +152,8 @@ class UsbLink {
                 main.post(() -> {
                     if (mine != generation) { r.fail("closed"); return; }
                     port = p;
+                    read(p);
+                    radio.up(MeshStore.SERIAL, name, true);
                     r.ok("");
                 });
             } catch (IOException | RuntimeException e) {
@@ -194,11 +201,10 @@ class UsbLink {
         return true;
     }
 
-    void start() {
-        UsbSerialPort p = port;
-        if (p == null) return;
+    private void read(UsbSerialPort p) {
+        Deframer frames = new Deframer(Deframer.FROM_NODE, f -> main.post(() -> { if (port == p) radio.got(MeshStore.SERIAL, f); }));
         io = new SerialInputOutputManager(p, new SerialInputOutputManager.Listener() {
-            @Override public void onNewData(byte[] b) { if (port == p) bridge.serialData(b); }
+            @Override public void onNewData(byte[] b) { if (port == p) frames.add(b); }
             @Override public void onRunError(Exception e) {
                 if (port != p) return;   // closed by us
                 main.post(() -> { if (port == p) lost(); });
@@ -209,7 +215,7 @@ class UsbLink {
 
     private void lost() {
         close();
-        bridge.serialLost("the USB device went away");
+        radio.lost(MeshStore.SERIAL);
     }
 
     /** Also for when the app comes back into sight: it may have slept through the unplugging. */
@@ -222,8 +228,10 @@ class UsbLink {
         UsbSerialPort p = port;
         if (p == null) { r.fail("not connected"); return; }
         usbThread.execute(() -> {
-            try { p.write(b, WRITE_MS); r.ok(""); }
-            catch (IOException | RuntimeException e) { r.fail("USB write: " + e.getMessage()); }
+            String why = null;
+            try { p.write(b, WRITE_MS); } catch (IOException | RuntimeException e) { why = "USB write: " + e.getMessage(); }
+            String failed = why;
+            main.post(() -> { if (failed == null) r.ok(""); else r.fail(failed); });   // Relay lives there
         });
     }
 
@@ -234,13 +242,6 @@ class UsbLink {
         io = null;
         if (dialog != null) dialog.dismiss();
         dialog = null;
-        if (!usbThread.isShutdown()) usbThread.execute(this::shut);
-    }
-
-    void destroy() {
-        close();
-        forget();
-        activity.unregisterReceiver(unplugged);
-        usbThread.shutdown();   // what is queued, such as that close, still runs
+        usbThread.execute(this::shut);
     }
 }

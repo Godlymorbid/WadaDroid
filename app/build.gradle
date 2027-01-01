@@ -12,10 +12,15 @@ android {
         applicationId = 'app.wadadroid'
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = '0.2.0'
+        versionCode = 4
+        versionName = '0.3.0'
     }
     buildFeatures { buildConfig = true }
+    // R8: a smaller download. What only the page calls, and what Android finds by name, is kept by its own rules.
+    buildTypes { release {
+        optimization { enable = true }
+        proguardFiles 'rules.pro'
+    } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

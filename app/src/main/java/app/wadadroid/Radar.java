@@ -13,6 +13,7 @@ final class Radar {
     static final class Dot {
         String name;
         double km, bearing;   // degrees from north, clockwise
+        double lat, lon;
         boolean fresh;
     }
 
@@ -20,12 +21,27 @@ final class Radar {
     int nodes;                // all of them
     int unplaced;             // of which without a position: counted, never drawn at an invented place
     int far;                  // of the dots, how many lie beyond the outer ring
-    boolean here;             // the radio knows its own position
+    boolean here;             // there is a place to look from
     private double reach;
 
-    static Radar of(MeshData d, long now) {
+    /** Where a node is, seen from {lat, lon} in degrees. */
+    static double[] kmAndBearing(double lat, double lon, MeshData.Node n) {
+        double a = Math.toRadians(lat), b = Math.toRadians(n.lat / 1e6), east = Math.toRadians(n.lon / 1e6 - lon);
+        double s = Math.pow(Math.sin((b - a) / 2), 2) + Math.cos(a) * Math.cos(b) * Math.pow(Math.sin(east / 2), 2);
+        return new double[]{2 * 6371 * Math.asin(Math.min(1, Math.sqrt(s))),
+                (Math.toDegrees(Math.atan2(Math.sin(east) * Math.cos(b),
+                        Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(east))) + 360) % 360};
+    }
+
+    /** The radio's position, or null. */
+    static double[] radio(MeshData d) { return d.lat == 0 && d.lon == 0 ? null : new double[]{d.lat / 1e6, d.lon / 1e6}; }
+
+    static Radar of(MeshData d, long now) { return of(d, now, radio(d)); }
+
+    /** from: the middle, {lat, lon} in degrees, or null. */
+    static Radar of(MeshData d, long now, double[] from) {
         Radar r = new Radar();
-        r.here = d.lat != 0 || d.lon != 0;
+        r.here = from != null;
         long known = d.knownAt(now);
         for (MeshData.Node n : d.nodes.values()) {
             // Not heard for a week is gone; a contact without any time is drawn as an old one.
@@ -34,14 +50,13 @@ final class Radar {
             if (!n.placed()) { r.unplaced++; continue; }
             if (!r.here) continue;
             Dot p = new Dot();
-            p.name = n.name.isEmpty() ? n.key.substring(0, Math.min(8, n.key.length())) : n.name;
-            p.fresh = n.heard != 0 && now - n.heard <= FRESH;
-            double a = Math.toRadians(d.lat / 1e6), b = Math.toRadians(n.lat / 1e6);
-            double east = Math.toRadians(((long) n.lon - d.lon) / 1e6);
-            double s = Math.pow(Math.sin((b - a) / 2), 2) + Math.cos(a) * Math.cos(b) * Math.pow(Math.sin(east / 2), 2);
-            p.km = 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(s)));
-            p.bearing = (Math.toDegrees(Math.atan2(Math.sin(east) * Math.cos(b),
-                    Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(east))) + 360) % 360;
+            p.name = MeshData.nameOf(n);
+            p.fresh = n.heard != 0 && known - n.heard <= FRESH;
+            double[] seen = kmAndBearing(from[0], from[1], n);
+            p.km = seen[0];
+            p.bearing = seen[1];
+            p.lat = n.lat / 1e6;
+            p.lon = n.lon / 1e6;
             r.dots.add(p);
         }
         r.dots.sort((x, y) -> Double.compare(x.km, y.km));

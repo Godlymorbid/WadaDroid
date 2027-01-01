@@ -19,10 +19,10 @@ const fake = `(() => {
     bleWrite: async a => { const p = un(a); ws.send(new Uint8Array([60, p.length & 255, p.length >> 8, ...p])); }, bleClose: async () => ws && ws.close(),
     serialPick: async () => JSON.stringify(P), serialKnown: async () => JSON.stringify([P]), serialOpen: async () => { serial = true; await open(); },
     serialStart: async () => '', serialWrite: async a => ws.send(un(a)), serialClose: async () => ws && ws.close() };
-  const N = { hasBle: () => true, hasUsb: () => true, hasTouch: () => true, drop: () => { ws.onmessage = null; ws.close(); serial ? WadaBridge.serialLost('x') : WadaBridge.bleLost(); },
-    call: (id, op, arg) => ops[op](arg).then(v => WadaBridge.done(id, true, v || ''), e => WadaBridge.done(id, false, e.message)) };
-  const real = window.WadaNative;   // what is not about a radio stays real
-  Object.defineProperty(window, 'WadaNative', { value: new Proxy(N, { get: (n, k) => n[k] ?? ((...a) => real[k](...a)) }) });
+  const N = { hasBle: () => true, hasUsb: () => true, hasTouch: () => true, hasWallpaper: () => false, internet: () => true, backEdges: () => '0,0', keeps: () => 'off', drop: () => { ws.onmessage = null; ws.close(); serial ? WadaBridge.serialLost('x') : WadaBridge.bleLost(); },
+    call: (id, op, arg) => (ops[op] ?? (async () => ''))(arg).then(v => WadaBridge.done(id, true, v || ''), e => WadaBridge.done(id, false, e.message)) };
+  Object.defineProperty(window, 'WadaNative', { value: new Proxy(N, { get: (n, k) => n[k] ?? (() => '')   // the rest is not about a radio
+    }) });
 })()`;
 
 await fresh();

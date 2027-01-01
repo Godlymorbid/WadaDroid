@@ -89,7 +89,7 @@ public class RadarTest {
         d.lastData = NOW - 8 * 24 * HOUR;             // the app was not opened since
         Radar r = Radar.of(d, NOW);
         assertEquals(1, r.nodes);
-        assertFalse(r.dots.get(0).fresh);             // old all the same
+        assertTrue(r.dots.get(0).fresh);              // it was then; the widget tells when that was
         assertEquals(1, d.heardSince(d.knownAt(NOW) - 24 * HOUR));
         d.lastData = NOW + HOUR;                      // the phone's clock was wrong then
         assertEquals(NOW, d.knownAt(NOW));
