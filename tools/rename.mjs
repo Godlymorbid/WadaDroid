@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Puts WadaDroid's name where wadamesh's web build shows its own. Run once after copying a new build
+// Puts WadaDroid's name and logo where wadamesh's web build shows its own. Run once after copying a new build
 // into app/src/main/assets/web:   node tools/rename.mjs
 // Not changed: addresses of wadamesh's servers and the names under which data is stored. Downloaded
 // languages get the same change while the app runs (Names.java), since they are looked up by the English text.
@@ -20,6 +20,12 @@ swap("'wadamesh stopped'", "'WadaDroid stopped'");
 swap("'Loading wadamesh'", "'Loading WadaDroid'");
 swap("' is not a wadamesh browser backup.'", "' is not a WadaDroid backup.'");
 swap("'wadamesh-browser-' + who", "'WadaDroid-' + who");
+
+// ---- the logo while the page loads: wadamesh's two squares, the first without its top, the second with an upright: WD
+let logo = readFileSync(at('wadamesh-mark.svg'), 'utf8').replace('aria-label="WADAMESH"', 'aria-label="WadaDroid"');
+const oldTop = 'd="M10 60 L50 12 L90 60 L130 12 L170 60"', circles = / *<circle (?:class="wm-ping c1" )?cx="50" cy="12" r="7"\/>/g;
+if (logo.split(oldTop).length !== 3 || logo.match(circles)?.length !== 2) stop('the logo has changed');
+logo = logo.replaceAll(oldTop, 'd="M130 108 L130 12 L170 60"').replace(circles, '');
 
 // ---- the engine: texts in a compiled file. A text that fits stays where it is; a longer one moves to
 // the far end of the stack, which becomes that much shorter, and the code is pointed at it.
@@ -112,23 +118,59 @@ for (const [start, from, to] of LONGER) {
   moved.push(bytes); free += bytes.length;
 }
 const extra = Buffer.concat(moved);
+
+// The logo the engine draws, as lists of 16-bit numbers: the upper line (five points, left to right) and the
+// seven dots, for the opening animation and for the lock screen (the build of 2026-12-31 has none there). The dot that WD does not have goes out of sight.
+const AWAY = -2000;
+const DRAWN = [
+  [[0, 42, 35, 0, 70, 42, 105, 0, 140, 42], [105, 84, 105, 42, 105, 0, 120, 18, 140, 42]],
+  [[0, 42, 35, 0, 35, 84, 70, 42, 105, 0, 105, 84, 140, 42], [0, 42, AWAY, 0, 35, 84, 70, 42, 105, 0, 105, 84, 140, 42]],
+  [[10, 60, 50, 12, 90, 60, 130, 12, 170, 60], [130, 108, 130, 60, 130, 12, 150, 36, 170, 60]],
+  [[10, 60, 0, 90, 60, 600, 170, 60, 1200, 50, 12, 300, 130, 12, 900, 50, 108, 300, 130, 108, 900],
+    [10, 60, 0, 90, 60, 600, 170, 60, 1200, AWAY, 12, 300, 130, 12, 900, 50, 108, 300, 130, 108, 900]],
+];
+const memory = Buffer.alloc(low);   // as it is after the start: the file leaves out zeros
+for (const s of segs) b.copy(memory, s.addr, s.p, s.p + s.len);
+const shorts = a => { const r = Buffer.alloc(a.length * 2); a.forEach((v, k) => r.writeInt16LE(v, k * 2)); return r; };
+const added = [[low, extra]];
+for (const [n, [from, to]] of DRAWN.entries()) {
+  const was = shorts(from), a = memory.indexOf(was);
+  if (a < 0 && n > 1) { console.log(`No lock screen logo: ${from}`); continue; }
+  if (a < 0 || memory.indexOf(was, a + 1) >= 0) stop(`the logo's ${from} is not there once`);
+  added.push([a, shorts(to)]);      // later data goes over earlier data
+  if (n === 0) upright(refs(a)[0][0]);
+}
+
+/** The opening animation's lines: the compiler wrote the points into the code that draws them, one line after the other. */
+function upright(f) {
+  const all = hex => { const pat = Buffer.from(hex.replaceAll(' ', ''), 'hex'), out = []; for (let o = f.p; (o = b.indexOf(pat, o)) >= 0 && o < f.p + f.n; o++) out.push([o, pat.length]); return out; };
+  // get 8, get 5, get 1, get 7, call lv_draw_line: the first two lines, the top of the first square. Nothing instead (nop).
+  const lines = all('20 08 20 05 20 01 20 07 10 d6 14');
+  // The third line starts at x = get 11 (70), y = get 0 (42); get 4 and get 6 are the corner of the drawing.
+  const third = all('20 01 20 00 3b 01 02 20 01 20 0b 3b 01 00 20 01 20 0e 3b 01 8a 01 20 01 20 04 41 f0 00 6a 22 07');
+  if (lines.length !== 2 || third.length !== 1 || lines[1][0] > third[0][0]) stop('the opening animation draws its lines in another way');
+  for (const [o, len] of lines) f.edits.push([o, len, Buffer.alloc(len, 1)]);
+  // ... and now at the bottom dot: y = get 6 + 91 (84 and the margin of 7), x = get 4 + 112 (105 and 7).
+  f.edits.push([third[0][0], 14, Buffer.from('2001 2006 41db00 6a 3b0102 2001 2004 41f000 6a 3b0100'.replaceAll(' ', ''), 'hex')]);
+}
 ends[0][0].edits.push([ends[0][1], ends[0][2], low + Math.ceil(extra.length / 16) * 16]);
 const code = [ub(fns.length)];
 for (const f of fns) {
   const parts = [];
   let o = f.p;
-  for (const [pos, len, v] of f.edits.sort((x, y) => x[0] - y[0])) { parts.push(b.subarray(o, pos), Buffer.from([0x41]), ib(v)); o = pos + len; }
+  for (const [pos, len, v] of f.edits.sort((x, y) => x[0] - y[0])) { parts.push(b.subarray(o, pos), ...(Buffer.isBuffer(v) ? [v] : [Buffer.from([0x41]), ib(v)])); o = pos + len; }
   const body = Buffer.concat([...parts, b.subarray(o, f.p + f.n)]);
   code.push(ub(body.length), body);
 }
-const d = sec(11), data = [ub(count + 1), b.subarray(dataStart, d.p + d.n), Buffer.from([0, 0x41]), ib(low), Buffer.from([0x0b]), ub(extra.length), extra];
+const d = sec(11), data = [ub(count + added.length), b.subarray(dataStart, d.p + d.n), ...added.flatMap(([a, bytes]) => [Buffer.from([0, 0x41]), ib(a), Buffer.from([0x0b]), ub(bytes.length), bytes])];
 const out = [b.subarray(0, 8)];
 for (const s of sections) {
-  const body = s.id === 10 ? Buffer.concat(code) : s.id === 11 ? Buffer.concat(data) : s.id === 12 ? ub(count + 1) : b.subarray(s.p, s.p + s.n);
+  const body = s.id === 10 ? Buffer.concat(code) : s.id === 11 ? Buffer.concat(data) : s.id === 12 ? ub(count + added.length) : b.subarray(s.p, s.p + s.n);
   out.push(Buffer.from([s.id]), ub(body.length), body);
 }
 const wasm = Buffer.concat(out);
 await WebAssembly.compile(wasm);   // refuses a broken file
 writeFileSync(at('nt/wadamesh.wasm'), wasm);
 writeFileSync(at('app.js'), note + app);
+writeFileSync(at('wadamesh-mark.svg'), logo);
 console.log(`Done: ${old.length} -> ${wasm.length} bytes, ${extra.length} bytes of text moved, ${fns.reduce((n, f) => n + f.edits.length, 0)} places in the code changed.`);

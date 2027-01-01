@@ -22,7 +22,7 @@ MeshCore projects.
 > real radio, but its background use and USB have **hardly been tried on real hardware yet**.
 > Please report what works and what doesn't.
 
-<img src="docs/chat.png" width="260" alt="A chat in WadaDroid"> <img src="docs/store.png" width="260" alt="Network tools in the Store"> <img src="docs/widgets.png" width="260" alt="The widgets on a home screen"> <img src="docs/wallpaper.png" width="260" alt="The radar live wallpaper">
+<img src="docs/chat.png" width="260" alt="A chat in WadaDroid"> <img src="docs/store.png" width="260" alt="A tool in the Store"> <img src="docs/widgets.png" width="260" alt="The widgets on a home screen"> <img src="docs/wallpaper.png" width="260" alt="The radar live wallpaper">
 
 ## What you get
 
@@ -106,7 +106,7 @@ same service. Your phone's location is asked for only when you tap "Where this p
 ## How it works
 
 The app is a WebView showing wadamesh's own web build, bundled in
-`app/src/main/assets/web` with only the name changed (see [License and sources](#license-and-sources)). Android's WebView has no Web Bluetooth or Web Serial, so
+`app/src/main/assets/web` with only the name and logo changed (see [License and sources](#license-and-sources)). Android's WebView has no Web Bluetooth or Web Serial, so
 `android-bridge.js` provides the parts wadamesh uses, backed by Java:
 
 | File | Does |
@@ -166,8 +166,8 @@ GPL-3.0-or-later, see [LICENSE](LICENSE).
   2026-12-31 (page build `2711c8949890`). Source: https://github.com/ALLFATHER-BV/wadamesh, folder
   `web/`; its main branch was at `4f1e4f950e9eb258020d9e3113594d52279e58b4` that day. In
   `index.html`, web fonts and analytics were removed, a few labels changed and the bridge added.
-  On 2027-01-01 the name shown in `app.js`, `nt/wadamesh.wasm`, the marks' labels and the manifest was changed to
-  WadaDroid: `node tools/rename.mjs` makes that change to the first two in a fresh copy, and `Names.java` makes it in downloaded languages.
+  On 2027-01-01 the name and logo shown by `app.js`, `nt/wadamesh.wasm`, `wadamesh-mark.svg`, `mark-still.svg` and the manifest were
+  changed to WadaDroid's: `node tools/rename.mjs` makes that change to the first three in a fresh copy, and `Names.java` makes it in downloaded languages.
   wadamesh's third-party notices are in [NOTICE-wadamesh](NOTICE-wadamesh).
 - **usb-serial-for-android** (MIT, © Google Inc. and mike wakerly)
 - **Weather data by [Open-Meteo.com](https://open-meteo.com/)**, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
