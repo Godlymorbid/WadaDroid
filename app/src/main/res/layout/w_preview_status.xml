@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/WidgetRoot" android:theme="@style/WidgetTheme" android:id="@android:id/background" android:orientation="vertical" android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="12dp">
+    <TextView android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/w_accent" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" android:textDirection="firstStrong" android:textAlignment="viewStart" android:text="@string/w_sample_radio"/>
+    <TextView android:id="@+id/state" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/w_text" android:textSize="12sp" android:maxLines="2" android:ellipsize="end" android:text="@string/w_sample_state"/>
+</LinearLayout>

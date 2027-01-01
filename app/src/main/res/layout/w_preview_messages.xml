@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/WidgetRoot" android:theme="@style/WidgetTheme" android:id="@android:id/background" android:orientation="vertical">
+    <LinearLayout android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/w_messages" android:textColor="@color/w_accent" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/asof" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/w_dim" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:text="@string/w_sample_as_of"/>
+    </LinearLayout>
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:orientation="vertical" android:gravity="center_vertical"
+    android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="4dp" android:paddingBottom="4dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textColor="@color/w_text" android:textStyle="bold" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" android:textDirection="firstStrong" android:textAlignment="viewStart" android:text="@string/w_sample_from1" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:textColor="@color/w_dim" android:textSize="12sp" android:maxLines="1" android:text="@string/w_sample_time1" />
+    </LinearLayout>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/w_text" android:textSize="13sp" android:maxLines="2" android:ellipsize="end" android:textDirection="firstStrong" android:textAlignment="viewStart" android:text="@string/w_sample_text1" />
+</LinearLayout>
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:orientation="vertical" android:gravity="center_vertical"
+    android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="4dp" android:paddingBottom="4dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textColor="@color/w_text" android:textStyle="bold" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" android:textDirection="firstStrong" android:textAlignment="viewStart" android:text="@string/w_sample_from2" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:textColor="@color/w_dim" android:textSize="12sp" android:maxLines="1" android:text="@string/w_sample_time2" />
+    </LinearLayout>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/w_text" android:textSize="13sp" android:maxLines="2" android:ellipsize="end" android:textDirection="firstStrong" android:textAlignment="viewStart" android:text="@string/w_sample_text2" />
+</LinearLayout>
+</LinearLayout>

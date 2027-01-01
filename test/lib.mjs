@@ -5,14 +5,14 @@
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 const [adb, shots] = process.argv.slice(2);
-const sh = (...a) => execFileSync(adb, a, { encoding: 'utf8', timeout: 20000 }).trim();
+const sh = (...a) => execFileSync(adb, a, { encoding: 'utf8', timeout: 60000 }).trim();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let ws, seq = 0, waits = new Map(), failed = 0, bar = null;
 
 function check(name, ok, extra = '') { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name} ${extra}`); if (!ok) failed++; return ok; }
 // Later steps depend on this one: stop here instead of waiting out every timeout.
 function must(name, ok, extra) { if (!check(name, ok, extra)) finish(); }
-function finish() { console.log(failed ? ` FAILED` : 'ALL PASSED'); process.exit(failed ? 1 : 0); }
+function finish() { console.log(failed ? `${failed} FAILED` : 'ALL PASSED'); process.exit(failed ? 1 : 0); }
 async function attach() {
   for (let i = 0; i < 60; i++) {
     try {
@@ -34,6 +34,7 @@ async function cdp(method, params) {
     waits.set(id, ok); setTimeout(() => no(new Error('timeout: ' + (params.expression ?? method))), 15000);
     ws.send(JSON.stringify({ id, method, params }));
   });
+  if (r.error) throw new Error(r.error.message);
   if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? 'js error');
   return r.result?.result?.value;
 }
@@ -46,14 +47,15 @@ async function until(expr, ms = 20000) {
 async function tapCss(x, y) {
   const dpr = await js('devicePixelRatio');
   const off = (bar ??= sh('shell', 'dumpsys', 'window').match(/statusBars frame=\[\d+,\d+\]\[\d+,(\d+)\]/));
-  sh('shell', 'input', 'tap', String(Math.round(x * dpr)), String(Math.round(y * dpr + (off ? +off[1] : 0))));
+  const at = [String(Math.round(x * dpr)), String(Math.round(y * dpr + (off ? +off[1] : 0)))];
+  sh('shell', 'input', 'swipe', ...at, ...at, '120');   // held: wadamesh looks once per frame, and a busy emulator drops some
 }
 async function tapText(t) {
   const p = await until(`(()=>{const p=wadamesh.findText(${JSON.stringify(t)}); if(!p) return null; const r=document.getElementById('screen').getBoundingClientRect(), s=wadamesh.size(); return [r.left+p[0]*r.width/s[0], r.top+p[1]*r.height/s[1]]})()`, 10000);
   if (p) await tapCss(...p);
   return !!p;
 }
-async function tapEl(sel) { await tapCss(...await js(`(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2]})()`)); }
+async function tapEl(sel) { await tapCss(...await js(`(()=>{const e=document.querySelector(${JSON.stringify(sel)}); e.scrollIntoView({block:'nearest'}); const r=e.getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2]})()`)); }
 function shot(name) {
   if (!shots) return;
   writeFileSync(`${shots}/${name}.png`, execFileSync(adb, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }));
@@ -65,4 +67,11 @@ const restart = () => { sh('shell', 'am', 'force-stop', 'app.wadadroid'); sh('sh
 const fresh = async () => { sh('shell', 'am', 'force-stop', 'app.wadadroid'); await sleep(1000); sh('shell', 'pm', 'clear', 'app.wadadroid'); await sleep(1000); return restart(); };
 const mode = () => js(`document.getElementById('mode').textContent`);
 const connected = via => until(`/Connected: Mock Node over ${via}/i.test(document.getElementById('mode').textContent)`, 20000);
-export { sh, sleep, check, must, finish, js, cdp, until, tapCss, tapText, tapEl, shot, running, restart, fresh, mode, connected };
+// Again until it has worked: right after a start the UI misses some taps.
+async function leave(t) {
+  for (let i = 0; i < 5 && await js(`!!wadamesh.findText(${JSON.stringify(t)})`); i++) { await tapText(t); await sleep(1500); }
+  return !await js(`!!wadamesh.findText(${JSON.stringify(t)})`);
+}
+// Android's own word for it, not the page's.
+const keyboard = () => /mInputShown=true/.test(sh('shell', 'dumpsys', 'input_method'));
+export { leave, keyboard, attach, sh, sleep, check, must, finish, js, cdp, until, tapCss, tapText, tapEl, shot, running, restart, fresh, mode, connected };

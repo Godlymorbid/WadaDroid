@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package app.wadadroid;
+
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Build;
+import android.os.Bundle;
+import android.text.format.DateFormat;
+import android.text.format.DateUtils;
+import android.util.Log;
+import android.util.SizeF;
+import android.widget.RemoteViews;
+
+import java.util.Calendar;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** What the four widgets share. */
+final class WidgetKit {
+    static final String TAG = "Widgets";
+    static final Class<?>[] KINDS = {RadarWidget.class, WeatherWidget.class, MessagesWidget.class, StatusWidget.class};
+
+    interface Builder { RemoteViews build(int layout); }
+
+    private WidgetKit() { }
+
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("widgets", Context.MODE_PRIVATE); }
+
+    static int[] ids(Context c, Class<?> kind) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);   // null on the few devices without widgets
+        return m == null ? new int[0] : m.getAppWidgetIds(new ComponentName(c, kind));
+    }
+
+    /** Is one of our widgets on the home screen? */
+    static boolean any(Context c) {
+        for (Class<?> k : KINDS) if (ids(c, k).length > 0) return true;
+        return false;
+    }
+
+    /** One layout per size, smallest first: number i needs at least sizes[i], in dp. */
+    static RemoteViews sized(AppWidgetManager m, int id, SizeF[] sizes, Builder b) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            Map<SizeF, RemoteViews> map = new LinkedHashMap<>();
+            for (int i = 0; i < sizes.length; i++) map.put(sizes[i], b.build(i));
+            return new RemoteViews(map);   // the launcher picks, also during a resize
+        }
+        Bundle o = m.getAppWidgetOptions(id);
+        int upright = pick(sizes, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT));
+        int sideways = pick(sizes, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT));
+        return upright == sideways ? b.build(upright) : new RemoteViews(b.build(sideways), b.build(upright));
+    }
+
+    private static int pick(SizeF[] sizes, int w, int h) {
+        int best = 0;
+        float area = -1;
+        for (int i = 0; i < sizes.length; i++) {
+            float a = sizes[i].getWidth() * sizes[i].getHeight();
+            if (sizes[i].getWidth() <= w + 1 && sizes[i].getHeight() <= h + 1 && a > area) { best = i; area = a; }
+        }
+        return best;
+    }
+
+    /** The side in dp of the largest square that fits, upright or sideways; 0 if the launcher did not say. */
+    static int square(AppWidgetManager m, int id) {
+        Bundle o = m.getAppWidgetOptions(id);
+        return Math.max(Math.min(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)),
+                Math.min(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)));
+    }
+
+    /** False when Android refused it, as it does with too large a picture. */
+    static boolean push(AppWidgetManager m, int id, RemoteViews v) {
+        try { m.updateAppWidget(id, v); return true; }
+        catch (RuntimeException e) { Log.w(TAG, "update " + id, e); return false; }
+    }
+
+    /** Each kind of widget has its own request number: Android does not look at extras to tell them apart. */
+    static PendingIntent openApp(Context c, int request) {
+        return PendingIntent.getActivity(c, request, new Intent(c, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** "14:32"; with the day if that is not today, or the date after a week. */
+    static String time(Context c, long t) {
+        long now = System.currentTimeMillis();
+        String clock = DateFormat.getTimeFormat(c).format(new Date(t));
+        if (sameDay(t, now)) return clock;
+        return DateUtils.formatDateTime(c, t, DateUtils.FORMAT_ABBREV_ALL
+                | (Math.abs(now - t) < 6 * DateUtils.DAY_IN_MILLIS ? DateUtils.FORMAT_SHOW_WEEKDAY : DateUtils.FORMAT_SHOW_DATE)) + " " + clock;
+    }
+
+    private static boolean sameDay(long a, long b) {
+        Calendar x = Calendar.getInstance(), y = Calendar.getInstance();
+        x.setTimeInMillis(a);
+        y.setTimeInMillis(b);
+        return x.get(Calendar.YEAR) == y.get(Calendar.YEAR) && x.get(Calendar.DAY_OF_YEAR) == y.get(Calendar.DAY_OF_YEAR);
+    }
+
+    static String asOf(Context c, long t) { return t == 0 ? "" : c.getString(R.string.w_as_of, time(c, t)); }
+}

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:fitsSystemWindows="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="20dp">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ws_title" android:textColor="@color/w_accent" android:textSize="22sp" android:accessibilityHeading="true" />
+
+        <CheckBox android:id="@+id/heard" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:minHeight="48dp" android:text="@string/ws_heard" android:textSize="18sp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ws_heard_about" android:textColor="@color/w_dim" />
+        <LinearLayout android:id="@+id/heard_part" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:labelFor="@+id/channel" android:text="@string/ws_channel" android:textSize="16sp" />
+            <Spinner android:id="@id/channel" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="48dp" />
+        </LinearLayout>
+
+        <CheckBox android:id="@+id/internet" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:minHeight="48dp" android:text="@string/ws_internet" android:textSize="18sp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ws_internet_about" android:textColor="@color/w_dim" />
+        <LinearLayout android:id="@+id/internet_part" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:id="@+id/place" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:textSize="16sp" android:textStyle="bold" android:accessibilityLiveRegion="polite" />
+            <TextView android:id="@+id/note" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textColor="@color/w_accent" android:visibility="gone" android:accessibilityLiveRegion="polite" />
+            <Button android:id="@+id/phone" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ws_phone" android:textAllCaps="false" />
+            <Button android:id="@+id/radio" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ws_use_radio" android:textAllCaps="false" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <EditText android:id="@+id/search" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="48dp" android:hint="@string/ws_search"
+                    android:imeOptions="actionSearch" android:importantForAutofill="no" android:inputType="textCapWords" android:maxLength="80" android:maxLines="1" />
+                <Button android:id="@+id/go" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/ws_go" android:textAllCaps="false" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/found" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+            <RadioGroup android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <RadioButton android:id="@+id/us" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="24dp" android:minHeight="48dp" android:text="@string/ws_us" />
+                <RadioButton android:id="@+id/metric" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/ws_metric" />
+            </RadioGroup>
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="@string/ws_privacy" />
+            <TextView android:id="@+id/credit" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="@string/ws_credit" android:textColor="@color/w_dim" android:textColorLink="@color/w_accent" />
+            <TextView android:id="@+id/credit_places" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="@string/ws_credit_places" android:textColor="@color/w_dim" android:textColorLink="@color/w_accent" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:gravity="end" android:orientation="horizontal">
+            <Button android:id="@+id/cancel" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@android:string/cancel" />
+            <Button android:id="@+id/save" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/ws_save" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

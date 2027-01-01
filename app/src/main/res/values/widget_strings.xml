@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="w_radar">Mesh radar</string>
+    <string name="w_radar_about">The nodes around your radio, by direction and distance</string>
+    <string name="w_weather">Weather</string>
+    <string name="w_weather_about">A forecast, or the weather heard on your mesh</string>
+    <string name="w_messages">Mesh messages</string>
+    <string name="w_messages_about">Your latest messages</string>
+    <string name="w_status">Radio status</string>
+    <string name="w_status_about">When your radio was last heard from, and its battery</string>
+
+    <string name="w_open">Open WadaDroid and connect your radio</string>
+    <string name="w_as_of">as of %1$s</string>
+    <string name="w_connected">Connected, %1$s</string>
+    <string name="w_battery">Battery %1$d%%, %2$s V</string>
+    <string name="w_no_messages">No messages yet</string>
+    <string name="w_you_to">You to %1$s</string>
+    <string name="w_in">%1$s in %2$s</string>
+    <string name="w_no_position">Your radio has no position: set it in the settings to see where the nodes are</string>
+    <string name="w_nearest">Nearest: %1$s</string>
+    <string name="w_unplaced">%1$d without a position</string>
+    <string name="w_ring">Outer ring: %1$s</string>
+    <string name="w_ring_far">Outer ring: %1$s, %2$d farther</string>
+    <plurals name="w_nodes">
+        <item quantity="one">%1$d node</item>
+        <item quantity="other">%1$d nodes</item>
+    </plurals>
+    <plurals name="w_heard">
+        <item quantity="one">%1$d node heard in 24 h</item>
+        <item quantity="other">%1$d nodes heard in 24 h</item>
+    </plurals>
+
+    <string name="w_set_up">Tap to set up the weather</string>
+    <string name="w_waiting">Waiting for the internet</string>
+    <string name="w_old_forecast">No recent forecast</string>
+    <string name="w_no_post">No weather heard yet</string>
+    <string name="w_old_post">No recent weather heard</string>
+    <string name="w_refresh">Refresh the forecast</string>
+    <string name="w_rain">%1$d%% rain</string>
+    <string name="w_snow">%1$d%% snow</string>
+    <string name="w_by" translatable="false">Open-Meteo.com</string>
+    <string name="w_forecast_by">forecast by Open-Meteo.com</string>
+
+    <string name="w_add">Add a widget</string>
+    <string name="w_forget">Clear their messages</string>
+    <string name="w_forgotten">The widgets\' copy is cleared</string>
+    <string name="w_add_how">Touch and hold an empty spot on your home screen, tap Widgets, then look for WadaDroid.</string>
+
+    <string name="ws_title">Weather widget</string>
+    <string name="ws_heard">Weather heard on the mesh</string>
+    <string name="ws_heard_about">Works without internet. Shows what a weather station posts in a channel your radio is in.</string>
+    <string name="ws_channel">Channel</string>
+    <string name="ws_any">Any channel</string>
+    <string name="ws_internet">Forecast from the internet</string>
+    <string name="ws_internet_about">Saved on this phone, so it keeps working for two days without internet.</string>
+    <string name="ws_no_place">Choose a place:</string>
+    <string name="ws_place">Place: %1$s</string>
+    <string name="ws_phone">Where this phone is</string>
+    <string name="ws_radio">My radio</string>
+    <string name="ws_use_radio">Where my radio is</string>
+    <string name="ws_here">Near %1$.2f, %2$.2f</string>
+    <string name="ws_search">City or postal code</string>
+    <string name="ws_go">Search</string>
+    <string name="ws_searching">Searching…</string>
+    <string name="ws_not_found">Nothing found. Try another spelling.</string>
+    <string name="ws_no_internet">No answer. Check your internet connection and try again.</string>
+    <string name="ws_locating">Finding this phone…</string>
+    <string name="ws_not_located">This phone does not know where it is right now. Switch on Location, or search for a place.</string>
+    <string name="ws_not_allowed">WadaDroid may not see where this phone is. You can search for a place instead.</string>
+    <string name="ws_privacy">Sends this place, rounded to about 1 km, to open-meteo.com, which also sees your IP address. A search sends what you typed.</string>
+    <string name="ws_us">°F and mph</string>
+    <string name="ws_metric">°C and km/h</string>
+    <string name="ws_credit"><a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, values rounded.</string>
+    <string name="ws_credit_places">Place names from <a href="https://www.geonames.org">GeoNames</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</string>
+    <string name="ws_save">Save</string>
+
+    <string name="ms_title">Messages widget</string>
+    <string name="ms_about">Anyone who sees your home screen can read this widget.</string>
+    <string name="ms_hide">Hide what the messages say</string>
+    <string name="ms_hide_about">Then it shows only who wrote, where and when.</string>
+
+    <!-- What the list of widgets shows before one is added. -->
+    <string name="w_sample_nodes">6 nodes</string>
+    <string name="w_sample_as_of">as of 14:32</string>
+    <string name="w_sample_radio">My radio</string>
+    <string name="w_sample_state">as of 14:32, 87%</string>
+    <string name="w_sample_temp">64°</string>
+    <string name="w_sample_words">Partly cloudy</string>
+    <string name="w_sample_from1">Hilltop in Public</string>
+    <string name="w_sample_time1">14:31</string>
+    <string name="w_sample_text1">Good signal up here today</string>
+    <string name="w_sample_from2">Base camp</string>
+    <string name="w_sample_time2">14:05</string>
+    <string name="w_sample_text2">On my way back</string>
+</resources>

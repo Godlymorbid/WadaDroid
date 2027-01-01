@@ -21,7 +21,8 @@ const fake = `(() => {
     serialStart: async () => '', serialWrite: async a => ws.send(un(a)), serialClose: async () => ws && ws.close() };
   const N = { hasBle: () => true, hasUsb: () => true, hasTouch: () => true, drop: () => { ws.onmessage = null; ws.close(); serial ? WadaBridge.serialLost('x') : WadaBridge.bleLost(); },
     call: (id, op, arg) => ops[op](arg).then(v => WadaBridge.done(id, true, v || ''), e => WadaBridge.done(id, false, e.message)) };
-  Object.defineProperty(window, 'WadaNative', { value: N });
+  const real = window.WadaNative;   // what is not about a radio stays real
+  Object.defineProperty(window, 'WadaNative', { value: new Proxy(N, { get: (n, k) => n[k] ?? ((...a) => real[k](...a)) }) });
 })()`;
 
 await fresh();

@@ -5,4 +5,6 @@
     <usb-device vendor-id="12346" /> <!-- 303A Espressif -->
     <usb-device vendor-id="4292" product-id="60000" /> <!-- CP210x (Heltec V3...) -->
     <usb-device vendor-id="6790" />  <!-- 1A86 CH34x -->
+    <usb-device vendor-id="11914" /> <!-- 2E8A Raspberry Pi RP2040 -->
+    <usb-device vendor-id="6421" />  <!-- 1915 Nordic -->
 </resources>

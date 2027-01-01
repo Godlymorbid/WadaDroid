@@ -1,3 +1,40 @@
 /* WadaDroid: the app is already full screen */
 #btn-full{display:none!important}
 .hint{display:none}
+
+/* The keyboard (android-bridge.js): the picture slides, the bar stays. !important: app.js
+   sets its own transform, which always shows the bottom of the picture. */
+body.fill #frame{transform:translateY(calc(-1*var(--lift,0px)))!important;
+  transition:transform var(--ime-ms,180ms) cubic-bezier(.2,0,0,1)}
+body.fill .bar{flex:0 0 auto}
+dialog#connect-dlg{bottom:var(--kb,0px); max-height:calc(100vh - 24px - var(--kb,0px))}
+#kb-pill{display:none!important}   /* a tap on the field does the same, and this covers the newest message */
+
+/* Nothing scrolls under the bar, so there is nothing to blur. */
+.bar{-webkit-backdrop-filter:none; backdrop-filter:none}
+/* An app, not a page: nothing lights up or gets selected under a finger. */
+*{-webkit-tap-highlight-color:transparent}
+body{-webkit-user-select:none; user-select:none}
+input,textarea,#toast,.link-help p{-webkit-user-select:text; user-select:text}
+@media (hover:none){
+  .btn:hover,#connect-dlg button.choice:hover,.menu button:hover{background:var(--control)}
+  .menu button:hover{background:none}
+  .btn.primary:hover{background:var(--accent-fill)}
+  .btn:active,#connect-dlg button.choice:active,.menu button:active{background:var(--control-hi)}
+  .btn.primary:active{background:var(--cyan)}
+}
+#toast{left:12px; right:12px; max-width:none; margin:0 auto; width:fit-content; transform:none; pointer-events:none}
+#connect-dlg input,#connect-dlg .row .btn{height:48px}
+.menu{max-height:calc(100vh - 70px); overflow-y:auto}
+
+/* The bar: a name fits, and buttons are easier to hit than they look. */
+.badge{display:block; line-height:24px; text-transform:none; letter-spacing:.02em}
+.badge[data-short]{font-size:0}
+.badge[data-short]::after{content:attr(data-short); font-size:12px}
+.bar .btn{position:relative}
+.bar .btn::after{content:""; position:absolute; inset:-7px -3px}
+
+/* What is wrong with the Bluetooth link (android-bridge.js): over the picture, under the bar's menu. */
+#wd-problem{position:fixed; z-index:25; left:max(8px, env(safe-area-inset-left)); right:max(8px, env(safe-area-inset-right));
+  bottom:auto; margin:0 auto; background:linear-gradient(var(--warn-bg), var(--warn-bg)), var(--solid)}
+body.wd-problem #link-help{display:none!important}

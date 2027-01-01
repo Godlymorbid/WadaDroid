@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="w_bg">#000400</color>
+    <color name="w_text">#E8F4F2</color>
+    <color name="w_dim">#9DB5B1</color>
+    <color name="w_accent">#19D6C2</color>
+    <dimen name="w_radius">16dp</dimen>
+    <style name="WidgetTheme" parent="android:Theme.DeviceDefault" />
+    <style name="WidgetRoot">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:background">@drawable/widget_bg</item>
+    </style>
+    <style name="WidgetSetup" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/w_bg</item>
+        <item name="android:colorAccent">@color/w_accent</item>
+        <item name="android:statusBarColor">@color/w_bg</item>
+        <item name="android:navigationBarColor">@color/w_bg</item>
+    </style>
+</resources>
