@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="WadaDroid">
   <defs><radialGradient id="g" cx="50%" cy="42%" r="62%"><stop offset="0" stop-color="#0E3B37"/><stop offset="1" stop-color="#000400"/></radialGradient></defs>
   <rect width="512" height="512" rx="112" fill="url(#g)"/>
-  <g transform="translate(92 136) scale(2)" fill="none" stroke="#19D6C2" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M0,12 L24,108 L48,48 L72,108 L96,12 L136,12 L164,60 L136,108 L72,108"/>
-    <g fill="#E6EBED" stroke="none"><circle cx="0" cy="12" r="10"/><circle cx="24" cy="108" r="10"/><circle cx="48" cy="48" r="10"/><circle cx="72" cy="108" r="10"/><circle cx="96" cy="12" r="10"/><circle cx="136" cy="12" r="10"/><circle cx="164" cy="60" r="10"/><circle cx="136" cy="108" r="10"/></g>
+  <g transform="translate(58 124) scale(2.2)" fill="none" stroke="#19D6C2" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10,60 L50,108 L90,60 L130,108 L170,60 L130,12 L130,108"/>
+    <g fill="#E6EBED" stroke="none"><circle cx="10" cy="60" r="10"/><circle cx="50" cy="108" r="10"/><circle cx="90" cy="60" r="10"/><circle cx="130" cy="108" r="10"/><circle cx="170" cy="60" r="10"/><circle cx="130" cy="12" r="10"/></g>
   </g>
 </svg>
