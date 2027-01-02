@@ -13,6 +13,9 @@ const note = '// Changed for WadaDroid by tools/rename.mjs: the name in the mess
 let app = readFileSync(at('app.js'), 'utf8');
 if (app.startsWith(note)) stop('already done');
 const swap = (from, to) => { const n = app.split(from).length - 1; if (n !== 1) stop(`"${from}" is there ${n} times`); app = app.replace(from, () => to); };
+swap("'USB and Bluetooth need Chrome or Edge; this browser can connect over Wi-Fi.'", "'This phone has no USB (OTG) and no Bluetooth for radios: it can connect over Wi-Fi.'");
+swap("'Bluetooth needs Chrome or Edge.'", "'This phone has no Bluetooth for radios.'");
+swap("'USB needs Chrome or Edge on a computer.'", "'This phone cannot use a USB radio: it has no USB host (OTG).'");
 swap("'This browser cannot run wadamesh'", "'This phone cannot run WadaDroid'");
 swap("'Could not load wadamesh'", "'Could not load WadaDroid'");
 swap("'wadamesh could not start here'", "'WadaDroid could not start here'");

@@ -210,7 +210,7 @@ final class RadarScene {
         for (int k = 0; k < 3; k++) {
             far[k] = null;
             if (!look.is(Choice.FAR) || radar.reach() <= 0 || !radar.here) continue;
-            far[k] = RadarWidget.distance(radar.reach() * (k + 1) * (k + 1) / 9);   // the radius is the root of the distance
+            far[k] = RadarWidget.distance(radar.reach() * (k + 1) * (k + 1) / 9, RadarWidget.miles());   // the radius is the root of the distance
             text.setTextSize(farSize);
             float top = -reach * (k + 1) / 3;
             taken.add(new RectF(0, top, 5 * dp + text.measureText(far[k]), top + farSize * 1.4f));

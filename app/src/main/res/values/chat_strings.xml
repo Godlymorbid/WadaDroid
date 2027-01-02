@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="c_chats">Chats</string>
+    <string name="c_back">Back</string>
+    <string name="c_tools">Map and tools</string>
+    <string name="c_find">Find a chat or contact</string>
+    <string name="c_start">Start a chat</string>
+    <string name="c_none">Connect your radio first. Then your chats, channels and contacts are listed here.</string>
+    <string name="c_none_found">Nothing found</string>
+    <string name="c_no_messages">No messages yet</string>
+    <string name="c_older">Show older messages</string>
+    <string name="c_write">Message</string>
+    <string name="c_send">Send</string>
+    <string name="c_reply">Reply</string>
+    <string name="c_sending">Sending…</string>
+    <string name="c_sent">Sent</string>
+    <string name="c_delivered">Delivered</string>
+    <string name="c_not_sent">Not sent</string>
+    <string name="c_not_sent_tap">Not sent. Tap to try again</string>
+    <string name="c_no_radio">Not sent: connect your radio first</string>
+    <string name="c_wifi">Not sent: over Wi-Fi, write in Map and tools &gt; Chats</string>
+    <string name="c_no_channel">Not sent: your radio is no longer in this channel</string>
+    <string name="c_no_contact">Not sent: no longer a contact of your radio</string>
+    <string name="c_empty">Nothing to send</string>
+    <string name="c_too_long">Not sent: too long for one message</string>
+    <string name="c_copy">Copy</string>
+    <string name="c_again">Send again</string>
+    <string name="c_delete">Delete</string>
+    <string name="c_delete_chat">Delete chat</string>
+    <string name="c_delete_sure">Delete all messages of this chat from this phone?</string>
+    <string name="c_offline">Radio not connected</string>
+    <string name="c_waiting">Connecting to %1$s…</string>
+    <plurals name="c_left">
+        <item quantity="one">%1$d character left</item>
+        <item quantity="other">%1$d characters left</item>
+    </plurals>
+    <string name="p_settings">Widget settings</string>
+    <string name="p_open_chat">Write a message</string>
+    <string name="p_type">Kind</string>
+    <string name="p_heard">Last heard</string>
+    <string name="p_way">Route</string>
+    <string name="p_signal">Signal</string>
+    <string name="p_where">Where</string>
+    <string name="p_position">Position</string>
+    <string name="p_key">Key</string>
+    <string name="p_battery">Battery</string>
+    <string name="p_radio">Frequency</string>
+    <string name="p_power">Power</string>
+    <string name="p_board">Device</string>
+    <string name="p_firmware">Firmware</string>
+    <string name="p_nodes">Nodes heard in 24 h</string>
+    <string name="p_not_listening">not connected</string>
+    <string name="p_low_high">%1$s to %2$s</string>
+    <string name="p_no_place">No position</string>
+</resources>

@@ -9,4 +9,6 @@
     android:initialLayout="@layout/w_loading"
     android:previewLayout="@layout/w_preview_radar"
     android:previewImage="@drawable/w_sample_radar"
-    android:description="@string/w_radar_about" />
+    android:description="@string/w_radar_about"
+    android:configure="app.wadadroid.WidgetSetup"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

@@ -5,6 +5,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -30,6 +31,7 @@ final class MeshData {
 
     private static final String CONSOLE = "4d455348434d";   // wadamesh's local console, shown as a contact
     private static final int MAX_NODES = 1000, MAX_MESSAGES = 200, MAX_TEXT = 400, MAX_POSTS = 20;
+    private static final int MAX_BYTES = 160;   // MeshCore's MAX_TEXT_LEN
     private static final long DAY = 86400000L, HOUR = 3600000L, RAW_MS = 5000;
     private static final int MAX_HOURS = 48, MAX_READINGS = 400, MAX_LINES = 300;
     static final String ME = "me";      // this radio, in a line
@@ -73,6 +75,7 @@ final class MeshData {
     int sf, cr;
     int millivolts;
     long batteryAt, lastData;
+    long contactsAt;                 // when the radio's contact list last changed, by its own clock, as far as it was read
     final Map<String, Node> nodes = new HashMap<>();
     final Map<Integer, String> channels = new TreeMap<>();
     final List<Message> messages = new ArrayList<>();          // oldest first
@@ -137,6 +140,7 @@ final class MeshData {
                     Set<String> still = listing;
                     nodes.values().removeIf(n -> n.contact && !still.contains(n.key));
                 }
+                if (f.size() >= 5) contactsAt = wholeList ? f.u32(1) : Math.max(contactsAt, f.u32(1));
                 listing = null;
                 return NODES;
             case 5:
@@ -443,30 +447,62 @@ final class MeshData {
 
     String chatName(String chat) { return chat.startsWith("c:") ? chat.substring(2) : nameOf(chat.substring(2)); }
 
-    /**
-     * A chat's name if wadamesh's list can be searched for it. "" if it is also part of another name there, such as
-     * "Ben" and "Benthe": better no chat than the wrong one.
-     */
-    String searchName(String chat) {
-        String n = chatName(chat);
-        if (n.isEmpty() || name.contains(n)) return "";
-        for (Node x : nodes.values())
-            if (x.name.contains(n) && !(chat.startsWith("p:") && x.key.startsWith(chat.substring(2))) && talks(x)) return "";
-        for (String c : channels.values()) if (c.contains(n) && !chat.equals("c:" + c)) return "";
-        return n;
+    /** Whom the user can write to: the channels, then people and rooms by name. */
+    List<String> chats() {
+        List<String> all = new ArrayList<>();
+        for (String s : channels.values()) if (!all.contains("c:" + s)) all.add("c:" + s);
+        nodes.values().stream().filter(n -> n.contact && (n.type == CHAT || n.type == ROOM))
+                .sorted((a, b) -> nameOf(a).compareToIgnoreCase(nameOf(b))).forEach(n -> all.add("p:" + n.key.substring(0, 12)));
+        return all;
     }
 
-    /** Can it have a chat? A repeater or a sensor only if it has written. */
-    private boolean talks(Node x) {
-        if (x.type == 1 || x.type == 3) return x.contact;
-        for (Message m : messages) if (!m.peer.isEmpty() && x.key.startsWith(m.peer)) return true;
-        return false;
+    /** The contact behind a chat, or null. */
+    Node peer(String chat) {
+        if (chat.startsWith("p:") && chat.length() > 2) for (Node n : nodes.values()) if (n.key.startsWith(chat.substring(2))) return n;
+        return null;
     }
 
-    /** The last ones of a chat that came from others since then, oldest first. */
+    /** How many bytes a message to this chat can have. On a channel the own name goes with it, and the radio cuts off what is too much. */
+    int room(String chat) { return MAX_BYTES - (chat.startsWith("c:") ? name.getBytes(StandardCharsets.UTF_8).length + 2 : 0); }
+
+    /** A message from here to a chat, as {@link #mine} will note it once the radio has taken it. null: the radio has no such chat. */
+    Message write(String chat, String text, long seconds) {
+        Message m = new Message();
+        m.mine = true;
+        m.text = text;
+        m.sent = seconds * 1000;
+        if (chat.startsWith("c:")) {
+            for (Map.Entry<Integer, String> e : channels.entrySet()) if (m.channel < 0 && e.getValue().equals(chat.substring(2))) m.channel = e.getKey();
+            m.title = chat.substring(2);
+            return m.channel < 0 ? null : m;
+        }
+        Node n = peer(chat);
+        if (n == null || !n.contact) return null;
+        m.peer = n.key.substring(0, 12);
+        return m;
+    }
+
+    /** The command that sends it. */
+    static byte[] command(Message m) {
+        byte[] t = m.text.getBytes(StandardCharsets.UTF_8);
+        int at = m.channel >= 0 ? 7 : 13;
+        byte[] f = new byte[at + t.length];
+        f[0] = (byte) (m.channel >= 0 ? 3 : 2);
+        if (m.channel >= 0) f[2] = (byte) m.channel;
+        else for (int i = 0; i < 6; i++) f[7 + i] = (byte) Integer.parseInt(m.peer.substring(2 * i, 2 * i + 2), 16);
+        long s = m.sent / 1000;
+        for (int i = 0; i < 4; i++) f[3 + i] = (byte) (s >> 8 * i);
+        System.arraycopy(t, 0, f, at, t.length);
+        return f;
+    }
+
+    /** The user deleted this chat. */
+    boolean forget(String chat) { return messages.removeIf(m -> chatOf(m).equals(chat)); }
+
+    /** The last ones of a chat since then, oldest first. */
     List<Message> since(String chat, long from, int most) {
         List<Message> all = new ArrayList<>();
-        for (Message m : messages) if (!m.mine && m.at >= from && chatOf(m).equals(chat)) all.add(m);
+        for (Message m : messages) if (m.at >= from && chatOf(m).equals(chat)) all.add(m);
         return new ArrayList<>(all.subList(Math.max(0, all.size() - most), all.size()));
     }
 
@@ -524,7 +560,7 @@ final class MeshData {
         JSONObject o = new JSONObject().put("v", 1).put("key", key).put("name", name).put("board", board)
                 .put("firmware", firmware).put("lat", lat).put("lon", lon).put("power", power)
                 .put("freq", freqKhz).put("bw", bandwidthHz).put("sf", sf).put("cr", cr)
-                .put("mv", millivolts).put("mvAt", batteryAt).put("last", lastData);
+                .put("mv", millivolts).put("mvAt", batteryAt).put("last", lastData).put("contactsAt", contactsAt);
         JSONArray a = new JSONArray();
         for (Node n : nodes.values()) {
             JSONObject x = new JSONObject().put("key", n.key).put("name", n.name).put("type", n.type)
@@ -572,6 +608,7 @@ final class MeshData {
         d.millivolts = o.optInt("mv");
         d.batteryAt = o.optLong("mvAt");
         d.lastData = o.optLong("last");
+        d.contactsAt = o.optLong("contactsAt");
         JSONArray a = o.optJSONArray("nodes");
         for (int i = 0; a != null && i < a.length(); i++) {
             JSONObject x = a.getJSONObject(i);

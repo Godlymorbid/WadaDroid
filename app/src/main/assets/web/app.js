@@ -572,9 +572,9 @@
       notes.push('This copy of the page connects over Wi-Fi.');
       links.push(['For USB, Bluetooth and your location, use ', secureCopyUrl()]);
     } else if (ios) notes.push('On iPhone and iPad the browser has no Bluetooth or USB: connect over Wi-Fi.');
-    else if (!hasSerial && !hasBle) notes.push('USB and Bluetooth need Chrome or Edge; this browser can connect over Wi-Fi.');
-    else if (!hasBle) notes.push('Bluetooth needs Chrome or Edge.');
-    else if (!hasSerial) notes.push('USB needs Chrome or Edge on a computer.');
+    else if (!hasSerial && !hasBle) notes.push('This phone has no USB (OTG) and no Bluetooth for radios: it can connect over Wi-Fi.');
+    else if (!hasBle) notes.push('This phone has no Bluetooth for radios.');
+    else if (!hasSerial) notes.push('This phone cannot use a USB radio: it has no USB host (OTG).');
     var note = $('connect-note');
     note.textContent = notes.join(' ');
     links.forEach(function (l) {

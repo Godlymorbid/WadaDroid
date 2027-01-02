@@ -20,8 +20,17 @@ abstract class WidgetBase extends AppWidgetProvider {
     abstract int title();
     abstract int about();
 
-    /** Its setup screen, or null. */
-    Class<?> setup() { return null; }
+    /** What can be chosen for it, in this order. */
+    abstract WidgetLook.Choice[] choices();
+
+    /** Its setup screen. */
+    Class<?> setup() { return WidgetSetup.class; }
+
+    /** It shows nothing useful before something was chosen. */
+    boolean asks() { return setup() != WidgetSetup.class; }
+
+    /** Is it to be drawn again after these changes? */
+    boolean wants(Context c, int what) { return (what & shows()) != 0; }
 
     /** What is remembered for one widget, as the start of a name in {@link WidgetKit#prefs}. */
     String[] remembers() { return new String[0]; }
@@ -57,7 +66,10 @@ abstract class WidgetBase extends AppWidgetProvider {
     @Override
     public void onDeleted(Context c, int[] ids) {
         SharedPreferences.Editor e = WidgetKit.prefs(c).edit();
-        for (int id : ids) for (String s : remembers()) e.remove(s + id);
+        for (int id : ids) {
+            for (String s : remembers()) e.remove(s + id);
+            for (WidgetLook.Choice x : WidgetLook.Choice.values()) e.remove(x.key(id));
+        }
         e.apply();
     }
 

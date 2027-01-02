@@ -180,19 +180,40 @@ public class MeshDataTest {
         d.nodes.put(key, n);
     }
 
-    @Test public void aChatIsOnlySearchedForWhenItsNameIsNoPartOfAnother() {
+    @Test public void whatIsWrittenHereIsTheMessageThatTheRadioTakes() {
         knows("aa11aa11aa11ff", "Ben", 1);
-        knows("bb11aa11aa11ff", "Ben's repeater", 2);   // has no chat
+        knows("bb11aa11aa11ff", "Hilltop", 2);          // a repeater has no chat
+        knows("dd11aa11aa11ff", "Ana", 1);
         d.channels.put(0, "Public");
-        assertEquals("Ben", d.searchName("p:aa11aa11aa11"));
-        assertEquals("Public", d.searchName("c:Public"));
-        knows("cc11aa11aa11ff", "Benthe", 1);
-        assertEquals("", d.searchName("p:aa11aa11aa11"));
-        assertEquals("Benthe", d.searchName("p:cc11aa11aa11"));
-        d.channels.put(1, "#Publicity");
-        assertEquals("", d.searchName("c:Public"));
-        d.name = "Benthe's radio";
-        assertEquals("", d.searchName("p:cc11aa11aa11"));
+        d.channels.put(3, "#hiking");
+        d.name = "Zoë";
+        assertEquals("[c:Public, c:#hiking, p:dd11aa11aa11, p:aa11aa11aa11]", d.chats().toString());
+        MeshData.Message m = d.write("c:#hiking", "hi", T);
+        assertEquals("030003" + le32(T) + "6869", hex(MeshData.command(m)));
+        out(hex(MeshData.command(m)));
+        assertEquals(MeshData.MESSAGES, in("00"));
+        assertEquals(m.id(), d.fresh.id());             // so it is not there twice
+        m = d.write("p:aa11aa11aa11", "hé", T);
+        assertEquals("020000" + le32(T) + "aa11aa11aa11" + "68c3a9", hex(MeshData.command(m)));
+        out(hex(MeshData.command(m)));
+        in("0600" + le32(7) + le32(5000));
+        assertEquals(m.id(), d.fresh.id());
+        assertEquals("p:aa11aa11aa11", d.chatOf(d.fresh));
+        assertNull(d.write("c:#gone", "hi", T));
+        assertNull(d.write("p:ee11aa11aa11", "hi", T));
+        assertEquals(160, d.room("p:aa11aa11aa11"));
+        assertEquals(160 - 4 - 2, d.room("c:Public"));   // "Zoë: " goes with it
+        assertTrue(d.forget("c:#hiking"));
+        assertEquals(1, d.messages.size());
+    }
+
+    @Test public void onlyNewerContactsAreAskedFor() {
+        out("04");
+        in("02" + le32(0)); in("04" + le32(500));
+        assertEquals(500, d.contactsAt);
+        out("04" + le32(500));
+        in("02" + le32(0)); in("04" + le32(0));          // none
+        assertEquals(500, d.contactsAt);
     }
 
     @Test public void anOlderListNeverMakesANodeOlder() {
@@ -379,8 +400,8 @@ public class MeshDataTest {
         assertEquals(3, d.since(chat, NOW, 8).size());
         assertEquals(NOW + 1000, d.since(chat, NOW + 1, 8).get(0).at);
         assertEquals(NOW + 2000, d.since(chat, NOW, 1).get(0).at);   // the last ones
-        d.messages.get(3).mine = true;
-        assertEquals(2, d.since(chat, NOW, 8).size());
+        d.messages.get(3).mine = true;                 // an answer belongs to it
+        assertEquals(3, d.since(chat, NOW, 8).size());
         assertTrue(d.since("c:nothing", NOW, 8).isEmpty());
     }
 

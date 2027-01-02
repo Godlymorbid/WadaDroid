@@ -101,9 +101,13 @@ class Bridge {
     @JavascriptInterface
     public String alerts() { return radio.alerts(); }
 
-    /** The chat of a notification that was tapped: {name, text}, or "". */
+    /** The map widget was tapped. */
     @JavascriptInterface
-    public String chat() { return activity.chat(); }
+    public boolean wantsMap() { return activity.wantsMap(); }
+
+    /** Once for each radio: what wadamesh has saved of its chats, for {@link Chats}. */
+    @JavascriptInterface
+    public boolean wantsHistory() { return mesh.wantsHistory(); }
 
     @JavascriptInterface
     public void dropTile(String name) { if (LocalSite.isTileName(name)) activity.saved.drop("tiles/" + name); }
@@ -167,7 +171,10 @@ class Bridge {
                 case "serialWrite": radio.sendBytes(Base64.decode(arg, Base64.DEFAULT), r); break;
                 case "serialClose": radio.closedByPage(); r.ok(""); break;
                 case "leaving": radio.pageGone(this); break;
-                case "chatDone": activity.chatDone(); break;
+                case "mapDone": activity.mapDone(); break;
+                case "history": mesh.history(Base64.decode(arg, Base64.DEFAULT)); break;
+                case "historyDone": mesh.historyDone(); break;
+                case "chats": activity.startActivity(new Intent(activity, ChatsScreen.class)); break;
                 case "keep": radio.setKeeps(arg.equals("on")); break;
                 case "alerts": radio.turnAlerts(); break;
                 case "widgets": WidgetPins.show(activity); break;
@@ -196,7 +203,7 @@ class Bridge {
     void keyboard(int height, long ms) { event("WadaBridge.keyboard(" + height + "," + ms + ")"); }
     void internet(boolean there) { event("WadaBridge.internet(" + there + ")"); }
     void usbAttached() { event("WadaBridge.serialAttached()"); }
-    void chatWanted() { event("WadaBridge.toChat()"); }
+    void mapWanted() { event("WadaBridge.toMap()"); }
 
     private void event(String code) {
         main.post(() -> js("window.WadaBridge&&" + code));

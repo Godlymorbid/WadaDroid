@@ -33,7 +33,7 @@ final class Relay {
     }
 
     private static final int NONE = -1;
-    private static final int APP_START = 1, ADD_CONTACT = 9, NEXT_MESSAGE = 10, BATTERY = 20, DEVICE_QUERY = 22;   // commands
+    private static final int APP_START = 1, CONTACTS = 4, CLOCK = 5, ADD_CONTACT = 9, NEXT_MESSAGE = 10, BATTERY = 20, DEVICE_QUERY = 22, CHANNEL = 31;   // commands
     private static final int ADVERT = 0x80, MOVED = 0x81, WAITING = 0x83, RAW = 0x88;             // news from the radio
     static final int ANSWER_MS = 6000;       // as long as wadamesh itself waits
     static final long BATTERY_MS = 1800000;
@@ -42,6 +42,19 @@ final class Relay {
     private static final int CONTACT = 3, SELF = 5;
     private static final int MAX_KEPT = 400;
     private static final int SAVED_MS = 10000;   // by then wadamesh has saved what it was given
+    static final int REACH_MS = 8000;        // so long a text waits for a link
+    static final long SYNC_MS = 600000;
+
+    interface Sent { void done(boolean ok); }
+
+    /** What the user wrote in one of the app's own screens, or in a notification. */
+    private static final class Text {
+        final byte[] frame;
+        final String channel;   // its name, or null
+        final Sent sent;
+        boolean begun, named;   // named: the radio still has that channel under this number
+        Text(byte[] frame, String channel, Sent sent) { this.frame = frame; this.channel = channel; this.sent = sent; }
+    }
 
     private static final class Held {
         final byte[] frame;
@@ -54,13 +67,17 @@ final class Relay {
     private boolean up, claimed, inSight;      // the link; the page uses it; the page is on the screen
     private boolean writing;                   // the radio has not confirmed the last write
     private int ours = NONE, theirs = NONE;    // the command that waits for an answer
-    private long theirsAt, batteryAt = Long.MIN_VALUE;
+    private long theirsAt, oursAt, batteryAt = Long.MIN_VALUE;
     private boolean orphan;                    // the page that asked "theirs" is gone
     private boolean owed;                      // the page asked for the next message; the mail has it
     private boolean waking;                    // next() is already planned
     private int given;                         // messages handed to the page
     private int turn;                          // goes up with every command of ours, for its time limit
     private final ArrayDeque<byte[]> todo = new ArrayDeque<>();
+    private final ArrayDeque<Text> texts = new ArrayDeque<>();
+    private Text speaking;                     // "ours" is for this one
+    private int slots = 8;                     // for channels, on this radio
+    private long syncedAt = Long.MIN_VALUE;
     private final ArrayDeque<Held> held = new ArrayDeque<>();
     private final List<byte[]> kept = new ArrayList<>();   // for the page, when it is back
     private final Set<String> contacts = new HashSet<>();  // that the page has heard of
@@ -83,7 +100,7 @@ final class Relay {
     void up(boolean introduced) {
         forget();
         up = true;
-        batteryAt = Long.MIN_VALUE;
+        batteryAt = syncedAt = Long.MIN_VALUE;
         lookedAt = out.now();
         strangers.clear();
         if (introduced) return;
@@ -109,6 +126,43 @@ final class Relay {
         List<Held> all = new ArrayList<>(held);
         held.clear();
         for (Held h : all) h.reply.fail("not connected");
+        if (speaking != null) spoken(false);
+    }
+
+    // ---- the app's own screens ----
+
+    /** channel: the name of the one it is for, or null. Its number may belong to another one by now, so the radio is asked first. */
+    void text(byte[] f, String channel, Sent sent) {
+        Text t = new Text(f.clone(), channel, sent);
+        texts.add(t);
+        reach(t);
+        next();
+    }
+
+    private void reach(Text t) {
+        out.later(() -> {
+            if (t.begun || !texts.contains(t)) return;
+            if (up) { reach(t); return; }   // it waits for its turn
+            texts.remove(t);
+            t.sent.done(false);
+        }, REACH_MS);
+    }
+
+    private void spoken(boolean ok) {
+        Text t = speaking;
+        speaking = null;
+        texts.remove(t);
+        t.sent.done(ok);
+    }
+
+    /** What the page would read at its start, for screens that do without it. since: the radio leaves out contacts that are older. */
+    void sync(long since) {
+        if (!up || present() || syncedAt != Long.MIN_VALUE && out.now() - syncedAt < SYNC_MS) return;
+        syncedAt = out.now();
+        want(CLOCK);
+        for (int i = 0; i < slots; i++) todo.add(new byte[]{CHANNEL, (byte) i});
+        todo.add(new byte[]{CONTACTS, (byte) since, (byte) (since >> 8), (byte) (since >> 16), (byte) (since >> 24)});
+        next();
     }
 
     // ---- the page ----
@@ -301,14 +355,33 @@ final class Relay {
             write(h.frame, h.reply);
             return;
         }
-        if (todo.isEmpty()) return;
+        boolean first = !todo.isEmpty() && (todo.peek()[0] == DEVICE_QUERY || todo.peek()[0] == APP_START);
+        if (todo.isEmpty() && texts.isEmpty()) return;
         if (waitsForTheirs()) { retry(); return; }
-        byte[] f = todo.remove();
+        if (!texts.isEmpty() && !first) {   // somebody waits for it
+            speaking = texts.peek();
+            speaking.begun = true;
+            ask(speaking.channel == null || speaking.named ? speaking.frame : new byte[]{CHANNEL, speaking.frame[2]});
+        } else ask(todo.remove());
+    }
+
+    private void ask(byte[] f) {
         ours = f[0] & 0xff;
-        if (ours == NEXT_MESSAGE) lookedAt = out.now();
-        int mine = ++turn;
-        out.later(() -> { if (mine == turn && ours != NONE) { ours = NONE; next(); } }, ANSWER_MS);
+        oursAt = out.now();
+        if (ours == NEXT_MESSAGE) lookedAt = oursAt;
+        limit(++turn, ANSWER_MS);
         put(f, null);
+    }
+
+    private void limit(int mine, int ms) {
+        out.later(() -> {
+            if (mine != turn || ours == NONE) return;
+            long left = oursAt + ANSWER_MS - out.now();
+            if (left > 0) { limit(mine, (int) left); return; }   // a long list is still coming
+            ours = NONE;
+            if (speaking != null) spoken(false);
+            next();
+        }, ms);
     }
 
     private void retry() {
@@ -324,6 +397,11 @@ final class Relay {
             case BATTERY: return code == 12;
             case DEVICE_QUERY: return code == 13;
             case APP_START: return code == 5;
+            case CONTACTS: return code == 4;
+            case CLOCK: return code == 9;
+            case CHANNEL: return code == 18;
+            case 2: return code == 6;    // a text to somebody
+            case 3: return code == 0;    // and to a channel
             default: return false;
         }
     }
@@ -335,10 +413,16 @@ final class Relay {
         int code = f[0] & 0xff;
         if (code == DATA) { skip(); return; }
         if (code == SELF && f.length >= 36) mail.belongsTo(hex(f, 4, 12));
+        if (code == 13 && f.length > 3 && f[3] > 0) slots = f[3];
+        if (ours == CONTACTS && (code == 2 || code == 3)) { oursAt = out.now(); return; }   // the page did not ask for it
         if (ours != NONE && answers(ours, code)) {
             int was = ours;
             ours = NONE;
-            if (isMessage(code)) {
+            if (speaking != null) {
+                if (was != CHANNEL) spoken(code != 1);
+                else if (code == 18 && new Frame(f).name(2, 32).equals(speaking.channel)) { speaking.named = true; speaking = null; }
+                else spoken(false);
+            } else if (isMessage(code)) {
                 mail.add(f);
                 if (present()) nudge();   // and the page asks for the others
                 else if (was == NEXT_MESSAGE) want(NEXT_MESSAGE);   // until there are none left

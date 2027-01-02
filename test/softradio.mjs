@@ -15,6 +15,8 @@ export class SoftRadio {
   contacts = []; channels = ['Public', '#hiking']; waiting = []; asked = [];
   near = true; sockets = new Set(); links = 0;
   busy = false;   // it takes messages in, but has no room to say so
+  texts = [];  // what it was told to send: {to, text}
+  refuses = false; acks = true; slot = 0;   // no direct messages; they arrive; where its first channel is
   brief = 0;   // ms: at the edge of its range, each link ends after this long
 
   constructor(port) {
@@ -70,6 +72,7 @@ export class SoftRadio {
   }
   #handle(f) {
     this.asked.push(f[0]);
+    const name = i => this.channels[i - this.slot];
     switch (f[0]) {
       case 22: return this.send([13, 10, 200, 8, 0, 0, 0, 0], fixed('7 Jun 2026', 12), fixed('Test Board', 40), fixed('v-test', 20), [0, 0]);
       case 1: return this.send([5, 1, 22, 22], key(this.name), i32(this.lat * 1e6), i32(this.lon * 1e6), [0, 0, 0, 0], u32(869618), u32(62500), [8, 5], Buffer.from(this.name));
@@ -78,11 +81,19 @@ export class SoftRadio {
         this.send([2], u32(this.contacts.length));
         for (const c of this.contacts) this.send([3], key(c.name), [c.type, 0, c.hops], Buffer.alloc(64), fixed(c.name, 32), u32(now() - c.ago), i32(c.lat * 1e6), i32(c.lon * 1e6), u32(now() - c.ago));
         return this.send([4], u32(now()));
-      case 31: return this.send([18, f[1]], fixed(this.channels[f[1]] ?? '', 32), this.channels[f[1]] ? key(this.channels[f[1]]).subarray(0, 16) : Buffer.alloc(16));
+      case 31: return this.send([18, f[1]], fixed(name(f[1]) ?? '', 32), name(f[1]) ? key(name(f[1])).subarray(0, 16) : Buffer.alloc(16));
       case 20: return this.send([12, this.millivolts & 255, this.millivolts >> 8], u32(10), u32(100));
       case 10: return this.send(this.waiting.shift() ?? [10]);
-      case 3: case 7: case 14: return this.send([0]);
-      case 2: return this.send([6, 1], u32(0xa1b2c3d4), u32(5000));
+      case 7: case 14: return this.send([0]);
+      case 3: this.texts.push({ to: name(f[2]), text: f.subarray(7).toString() }); return this.send([0]);
+      case 2: {
+        if (this.refuses) return this.send([1, 2]);
+        const to = this.contacts.find(c => key(c.name).subarray(0, 6).equals(f.subarray(7, 13))), ack = u32(0xa1b20000 + this.texts.length);
+        this.texts.push({ to: to?.name, text: f.subarray(13).toString() });
+        this.send([6, 1], ack, u32(5000));
+        if (this.acks) setTimeout(() => this.send([0x82], ack, u32(900)), 700);
+        return;
+      }
       default: return this.send([1, 1]);
     }
   }

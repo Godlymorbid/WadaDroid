@@ -21,6 +21,8 @@ public class RelayTest implements Relay.Out {
     private Mail mail;
     private long now = 1000000;
     private boolean deaf;              // it does not answer
+    private boolean refuses;           // it takes no direct messages
+    private final List<Boolean> sent = new ArrayList<>();
     private byte[] self = {5};
     private final List<Integer> asked = new ArrayList<>();      // commands that reached the radio
     private final ArrayDeque<byte[]> waiting = new ArrayDeque<>();
@@ -48,6 +50,10 @@ public class RelayTest implements Relay.Out {
             case 10: answers.add(waiting.isEmpty() ? new byte[]{10} : waiting.remove()); break;
             case 20: answers.add(new byte[]{12, 0, 15}); break;
             case 22: answers.add(new byte[]{13}); break;
+            case 2: answers.add(refuses ? new byte[]{1, 2} : new byte[]{6, 0, 1, 2, 3, 4, 0, 0, 0, 0}); break;
+            case 4: answers.add(new byte[]{2, 1, 0, 0, 0}); answers.add(new byte[40]); answers.getLast()[0] = 3; answers.add(new byte[]{4, 9, 0, 0, 0}); break;
+            case 5: answers.add(new byte[]{9, 0, 0, 0, 0}); break;
+            case 31: answers.add(channel(f[1], f[1] == 2 ? "#hiking" : "")); break;
             default: answers.add(new byte[]{0});
         }
     }
@@ -101,6 +107,90 @@ public class RelayTest implements Relay.Out {
         pageSends(10); settle();
         assertEquals("[131, 17:1, 17:2, 10]", page.toString());
         assertEquals("[10]", asked.toString());
+    }
+
+    private static byte[] channel(int index, String name) {
+        byte[] f = new byte[50];
+        f[0] = 18;
+        f[1] = (byte) index;
+        for (int i = 0; i < name.length(); i++) f[2 + i] = (byte) name.charAt(i);
+        return f;
+    }
+
+    private void text(String channel, int... b) {
+        byte[] f = new byte[20];
+        for (int i = 0; i < b.length; i++) f[i] = (byte) b[i];
+        relay.text(f, channel, sent::add);
+    }
+
+    @Test public void aTextOfOurOwnGoesOutWithoutThePage() {
+        relay.up(false); settle();
+        asked.clear();
+        text(null, 2); settle();
+        assertEquals("[2]", asked.toString());
+        assertEquals("[true]", sent.toString());
+        refuses = true;
+        text(null, 2); settle();
+        assertEquals("[true, false]", sent.toString());
+        assertEquals("[]", page.toString());
+    }
+
+    @Test public void aChannelIsAskedForItsNameFirst() {
+        relay.up(false); settle();
+        asked.clear();
+        text("#hiking", 3, 0, 2); settle();
+        assertEquals("[31, 3]", asked.toString());
+        text("#hiking", 3, 0, 1); settle();            // that number belongs to another one now
+        assertEquals("[31, 3, 31]", asked.toString());
+        assertEquals("[true, false]", sent.toString());
+    }
+
+    @Test public void aTextWaitsForTheLinkButNotForever() {
+        text(null, 2);
+        pass(Relay.REACH_MS - 1000);
+        assertEquals("[]", sent.toString());
+        relay.up(false); settle();
+        assertEquals("[true]", sent.toString());
+        assertEquals(22, (int) asked.get(0));          // after the radio was greeted
+        relay.lost();
+        text(null, 2);
+        pass(Relay.REACH_MS);
+        assertEquals("[true, false]", sent.toString());
+    }
+
+    @Test public void aTextWithoutAnAnswerOrALinkFails() {
+        relay.up(false); settle();
+        deaf = true;
+        text(null, 2);
+        pass(Relay.ANSWER_MS);
+        assertEquals("[false]", sent.toString());
+        text(null, 2);
+        relay.lost();
+        assertEquals("[false, false]", sent.toString());
+    }
+
+    @Test public void aTextAndThePageTakeTurns() {
+        connected();
+        pageSends(22, 9); settle();
+        text(null, 2);
+        pageSends(10);                                 // waits for ours
+        settle();
+        assertEquals("[22, 2, 10]", asked.toString());
+        assertEquals("[13, 10]", page.toString());     // the answer to ours is not the page's
+        assertEquals("[true]", sent.toString());
+    }
+
+    @Test public void contactsForOurOwnScreensStayOffThePage() {
+        connected();
+        pageSends(22, 9); settle();
+        relay.inSight(false); settle();
+        page.clear(); asked.clear();
+        relay.sync(7); settle();
+        assertEquals("[5, 31, 31, 31, 31, 31, 31, 31, 31, 4]", asked.toString());
+        relay.sync(7); settle();                       // once is enough for a while
+        assertEquals(10, asked.size());
+        relay.inSight(true); settle();
+        assertFalse(page.toString(), page.contains("3:0"));
     }
 
     private static byte[] selfOf(int key) {
@@ -158,12 +248,12 @@ public class RelayTest implements Relay.Out {
 
     @Test public void oneCommandAtATime() {
         connected();
-        pageSends(4);                                 // the page waits for this answer...
+        pageSends(7);                                 // the page waits for this answer...
         relay.inSight(false);
         message(1);
-        assertEquals("[4]", asked.toString());        // ...so nothing of ours is sent yet
+        assertEquals("[7]", asked.toString());        // ...so nothing of ours is sent yet
         settle();
-        assertEquals("[4, 10, 20]", asked.subList(0, 3).toString());
+        assertEquals("[7, 10, 20]", asked.subList(0, 3).toString());
         relay.inSight(true);
         assertEquals("0", page.get(0));               // and it still gets it
         assertEquals("131", page.get(1));
@@ -173,10 +263,10 @@ public class RelayTest implements Relay.Out {
         connected();
         relay.inSight(false);                         // ours is on its way
         relay.inSight(true);
-        pageSends(4);
+        pageSends(7);
         assertEquals("[10]", asked.toString());
         settle();
-        assertEquals("[10, 4]", asked.toString());
+        assertEquals("[10, 7]", asked.toString());
         assertEquals("[0]", page.toString());         // our answer is not the page's business
         assertEquals(1, replies);
     }

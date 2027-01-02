@@ -40,6 +40,7 @@ final class RadarLook {
     private static final float[] SIZES = {0.6f, 0.8f, 1}, PLACES = {0.28f, 0.45f, 0.66f};
 
     private final int[] v = new int[Choice.values().length];
+    private boolean page;
 
     /** From what is saved. Anything missing or out of range is as usual. */
     static RadarLook of(Map<String, ?> saved) {
@@ -49,6 +50,17 @@ final class RadarLook {
             int n = o instanceof Integer ? (Integer) o : c.usual;
             l.v[c.ordinal()] = n < c.least || n > c.most ? c.usual : n;
         }
+        return l;
+    }
+
+    /** For the radar's own page: the beam turns, and there are lines too. */
+    static RadarLook page(int color) {
+        RadarLook l = of(java.util.Collections.emptyMap());
+        l.page = true;
+        l.v[Choice.COLOR.ordinal()] = color;
+        l.v[Choice.NAMES.ordinal()] = 2;
+        l.v[Choice.FAR.ordinal()] = 1;
+        l.v[Choice.FADE.ordinal()] = 3;
         return l;
     }
 
@@ -63,7 +75,7 @@ final class RadarLook {
     /** How long it moves after it came into sight. */
     long lastsMs() { return live() ? Long.MAX_VALUE : LASTS_MS[get(Choice.LASTS)]; }   // Live rests by itself
     /** How long a line stays once its packet has come by. 0: it goes with the packet, in 3 s. */
-    long fadeMs() { return live() ? FADE_MS[get(Choice.FADE)] : 0; }
+    long fadeMs() { return live() || page ? FADE_MS[get(Choice.FADE)] : 0; }
     /** What is left of a line of this age, 1 to 0. One from the future was drawn before the phone's clock was set back. */
     static float left(long age, long fadeMs) { return age >= fadeMs || age < -60000 ? 0 : 1 - Math.max(0, age) / (float) fadeMs; }
     /** So often does a line that fades look any different. */

@@ -6,6 +6,8 @@ import android.content.Context;
 import android.view.View;
 import android.widget.RemoteViews;
 
+import app.wadadroid.WidgetLook.Choice;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,6 +16,7 @@ public class ChatWidget extends WidgetBase {
     @Override int shows() { return MeshData.MESSAGES; }
     @Override int title() { return R.string.w_chat; }
     @Override int about() { return R.string.w_chat_about; }
+    @Override Choice[] choices() { return new Choice[]{Choice.COLOR, Choice.BACK}; }
     @Override Class<?> setup() { return PickSetup.class; }
     @Override String[] remembers() { return new String[]{"chat ", "hide "}; }
 
@@ -26,7 +29,7 @@ public class ChatWidget extends WidgetBase {
         List<MeshData.Message> all = new ArrayList<>();
         if (!chat.isEmpty())
             for (int i = d.messages.size() - 1; i >= 0; i--) if (d.chatOf(d.messages.get(i)).equals(chat)) all.add(d.messages.get(i));
-        WidgetKit.push(m, id, ListLook.of(c, m, id, chat.isEmpty() ? WidgetKit.openSetup(c, PickSetup.class, id) : WidgetKit.openApp(c, 7), WidgetKit.openSetup(c, PickSetup.class, id),
+        WidgetKit.push(m, id, ListLook.of(c, m, id, WidgetKit.look(c, id), chat.isEmpty() ? WidgetKit.openSetup(c, PickSetup.class, id) : ChatScreen.open(c, chat), WidgetKit.openSetup(c, PickSetup.class, id),
                 chat.isEmpty() ? c.getString(title()) : d.chatName(chat), WidgetKit.asOf(c, d.lastData),
                 c.getString(chat.isEmpty() ? R.string.w_pick_chat : R.string.w_no_messages), all.size(), 36, hide ? 24 : 54, (i, wide) -> {
                     MeshData.Message x = all.get(i);

@@ -5,6 +5,7 @@
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="@string/ms_about" android:textSize="16sp" />
         <CheckBox android:id="@+id/hide" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:minHeight="48dp" android:text="@string/ms_hide" android:textSize="18sp" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/ms_hide_about" android:textColor="@color/w_dim" />
+        <LinearLayout android:id="@+id/options" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="vertical" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:gravity="end" android:orientation="horizontal">
             <Button android:id="@+id/cancel" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@android:string/cancel" />
             <Button android:id="@+id/save" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/ws_save" />

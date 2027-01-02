@@ -44,6 +44,13 @@
             </intent-filter>
             <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/usb_devices" />
         </activity>
+        <!-- The app's own screens: no web page behind them. -->
+        <activity android:name=".ChatsScreen" android:exported="false" android:theme="@style/WidgetSetup" android:label="@string/c_chats"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity android:name=".ChatScreen" android:exported="false" android:theme="@style/WidgetSetup" android:label="@string/c_chats"
+            android:windowSoftInputMode="adjustResize|stateHidden" android:launchMode="singleTop" />
+        <activity android:name=".PageScreen" android:exported="false" android:theme="@style/WidgetSetup" android:label="@string/app_name" />
+        <receiver android:name=".ReplyReceiver" android:exported="false" />
         <receiver android:name=".RadarWidget" android:exported="false" android:label="@string/w_radar">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_radar" />
@@ -98,6 +105,10 @@
         </activity>
         <activity android:name=".MessagesSetup" android:exported="true" android:theme="@style/WidgetSetup"
             android:label="@string/ms_title" android:excludeFromRecents="true" android:taskAffinity="">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
+        <activity android:name=".WidgetSetup" android:exported="true" android:theme="@style/WidgetSetup"
+            android:label="@string/app_name" android:excludeFromRecents="true" android:taskAffinity="">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
         </activity>
         <activity android:name=".PickSetup" android:exported="true" android:theme="@style/WidgetSetup"

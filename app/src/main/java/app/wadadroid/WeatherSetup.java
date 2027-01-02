@@ -43,6 +43,7 @@ public class WeatherSetup extends Activity {
     private boolean placed;
     private int asked;   // bumped by every new question and choice: a late answer never replaces what was chosen since
     private MeshData mesh;
+    private WidgetOptions options;
     private final List<String> channels = new ArrayList<>();   // as in the list; the first is "" for any
 
     private CheckBox heard, internet;
@@ -69,6 +70,7 @@ public class WeatherSetup extends Activity {
         search = findViewById(R.id.search);
         found = findViewById(R.id.found);
 
+        options = new WidgetOptions(this, findViewById(R.id.options), new WeatherWidget(), id, state);
         mesh = MeshStore.read(this);
         w = Weather.choice(this, id);
         boolean first = w == null;
@@ -223,12 +225,19 @@ public class WeatherSetup extends Activity {
         w.channel = channels.get(Math.max(0, channel.getSelectedItemPosition()));
         w.us = us.isChecked();
         Weather.choose(this, id, w);
+        options.save();
         Radio.get(this).hold();
         if (!WeatherJob.due(this, WeatherJob.OLD).isEmpty()) WeatherJob.request(this, true);
         finish();
     }
 
     private void missing(int text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (options != null) options.keep(state);
+    }
 
     @Override
     protected void onPause() {

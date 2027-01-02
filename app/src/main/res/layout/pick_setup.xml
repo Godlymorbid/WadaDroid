@@ -7,6 +7,7 @@
     </FrameLayout>
     <CheckBox android:id="@+id/hide" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/ms_hide" android:textSize="16sp" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="end" android:orientation="horizontal">
+        <Button android:id="@+id/looks" style="?android:attr/borderlessButtonStyle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="start|center_vertical" android:text="@string/wl_looks" android:textAllCaps="false" />
         <Button android:id="@+id/cancel" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@android:string/cancel" />
         <Button android:id="@+id/save" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/ws_save" />
     </LinearLayout>

@@ -14,6 +14,8 @@ import android.util.SizeF;
 import android.view.View;
 import android.widget.RemoteViews;
 
+import app.wadadroid.WidgetLook.Choice;
+
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -40,12 +42,24 @@ public class MapWidget extends WidgetBase {
     @Override int shows() { return MeshData.NODES; }
     @Override int title() { return R.string.w_map; }
     @Override int about() { return R.string.w_map_about; }
+    @Override Choice[] choices() { return new Choice[]{Choice.KINDS, Choice.HEARD, Choice.LINES, Choice.RANGE, Choice.UNITS, Choice.COLOR}; }
+
+    /** The lines follow the traffic, if somebody wants them. */
+    @Override
+    boolean wants(Context c, int what) {
+        if (super.wants(c, what)) return true;
+        if ((what & MeshData.TRAFFIC) != 0) for (int id : WidgetKit.ids(c, getClass())) if (WidgetKit.look(c, id).linesMs() > 0) return true;
+        return false;
+    }
 
     @Override
     void draw(Context c, AppWidgetManager m, int id, MeshData d) {
         Here here = Here.of(c, d);
         double[] from = here.at != null ? here.at : middle(d);
-        Radar r = Radar.of(d, System.currentTimeMillis(), from);
+        WidgetLook look = WidgetKit.look(c, id);
+        int[] colors = WidgetKit.colors(c, look);
+        Radar r = Radar.of(d, System.currentTimeMillis(), from, look, look.rangeKm(RadarWidget.miles()));
+        int shown = look.is(Choice.RANGE) ? r.dots.size() - r.far : r.dots.size();   // the others lie outside
         int[] size = WidgetKit.size(m, id);
         if (size[0] <= 0 || size[1] <= 0) size = new int[]{220, 220};
         float density = c.getResources().getDisplayMetrics().density;
@@ -54,9 +68,9 @@ public class MapWidget extends WidgetBase {
         boolean none = d.key.isEmpty() || from == null;
         boolean[] map = {false};
         List<String> missing = new ArrayList<>();
-        Bitmap b = none ? null : picture(c, r, from, here.at != null, w, h, scale, map, missing);
+        Bitmap b = none ? null : picture(c, r, from, here, w, h, scale, map, missing, colors, look);
         fetch(c, missing);
-        String count = none ? "" : c.getResources().getQuantityString(R.plurals.w_nodes, r.dots.size(), r.dots.size());
+        String count = none ? "" : c.getResources().getQuantityString(R.plurals.w_nodes, shown, shown);
         String words = d.key.isEmpty() ? c.getString(R.string.w_open) : none ? c.getString(R.string.w_none_placed) : map[0] ? "" : c.getString(R.string.w_no_map);
         WidgetKit.push(m, id, WidgetKit.sized(m, id, SIZES, i -> {
             RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.w_map);
@@ -68,7 +82,8 @@ public class MapWidget extends WidgetBase {
             v.setTextViewText(R.id.empty, words);
             v.setViewVisibility(R.id.empty, words.isEmpty() ? View.GONE : View.VISIBLE);
             v.setViewVisibility(R.id.credit, map[0] ? View.VISIBLE : View.GONE);
-            v.setOnClickPendingIntent(android.R.id.background, WidgetKit.openApp(c, 11));
+            WidgetKit.dress(v, look, colors[0]);
+            v.setOnClickPendingIntent(android.R.id.background, MainActivity.toMap(c));
             return v;
         }));
     }
@@ -107,40 +122,52 @@ public class MapWidget extends WidgetBase {
         return lat.length == 0 ? null : new double[]{lat[lat.length / 2], lon[lon.length / 2]};
     }
 
-    private static Bitmap picture(Context c, Radar r, double[] from, boolean known, int w, int h, float dp, boolean[] map, List<String> missing) {
-        MapLook look = MapLook.of(from[0], from[1], r.dots.isEmpty() ? 5 : r.reach(), w, h, Math.max(160, 160 * dp / 1.5));
+    private static Bitmap picture(Context c, Radar r, double[] from, Here here, int w, int h, float dp, boolean[] map, List<String> missing, int[] colors, WidgetLook look) {
+        MapLook at = MapLook.of(from[0], from[1], r.reach() > 0 ? r.reach() : 5, w, h, Math.max(160, 160 * dp / 1.5));
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas g = new Canvas(b);
         g.drawColor(0xFF000400);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        int side = 1 << look.zoom;
-        String is = look.zoom + " " + look.left + " " + look.top + " " + w + " " + h;
+        int side = 1 << at.zoom;
+        String is = at.zoom + " " + at.left + " " + at.top + " " + w + " " + h;
         boolean same = is.equals(groundIs);
         if (same) { g.drawBitmap(ground, 0, 0, null); map[0] = true; }
-        else for (int x = (int) Math.floor(look.left / look.tile); x * look.tile < look.left + w; x++)
-            for (int y = Math.max(0, (int) Math.floor(look.top / look.tile)); y < side && y * look.tile < look.top + h; y++) {
-                RectF to = new RectF((float) (x * look.tile - look.left), (float) (y * look.tile - look.top),
-                        (float) ((x + 1) * look.tile - look.left), (float) ((y + 1) * look.tile - look.top));
-                map[0] |= tile(c, g, p, look.zoom, Math.floorMod(x, side), y, to, missing);
+        else for (int x = (int) Math.floor(at.left / at.tile); x * at.tile < at.left + w; x++)
+            for (int y = Math.max(0, (int) Math.floor(at.top / at.tile)); y < side && y * at.tile < at.top + h; y++) {
+                RectF to = new RectF((float) (x * at.tile - at.left), (float) (y * at.tile - at.top),
+                        (float) ((x + 1) * at.tile - at.left), (float) ((y + 1) * at.tile - at.top));
+                map[0] |= tile(c, g, p, at.zoom, Math.floorMod(x, side), y, to, missing);
             }
         if (!same && map[0] && missing.isEmpty()) { ground = b.copy(Bitmap.Config.ARGB_8888, false); groundIs = is; }
         if (map[0]) g.drawColor(0x59000400);   // so that the nodes stand out
+        p.setStyle(Paint.Style.STROKE);
+        for (Radar.Link l : r.links(System.currentTimeMillis(), look.linesMs(), here.at != null)) {
+            float ax = l.a == null ? w / 2f : (float) at.px(l.a.lon), ay = l.a == null ? h / 2f : (float) at.py(l.a.lat);
+            float bx = l.b == null ? w / 2f : (float) at.px(l.b.lon), by = l.b == null ? h / 2f : (float) at.py(l.b.lat);
+            int alpha = Math.round(255 * (0.3f + 0.7f * l.left)) << 24;
+            p.setStrokeWidth(5 * dp);
+            p.setColor(alpha | 0x000400);   // an edge, so that it shows on any map
+            g.drawLine(ax, ay, bx, by, p);
+            p.setStrokeWidth(2.5f * dp);
+            p.setColor(alpha | colors[0] & 0xFFFFFF);
+            g.drawLine(ax, ay, bx, by, p);
+        }
         for (int i = r.dots.size() - 1; i >= 0; i--) {
             Radar.Dot n = r.dots.get(i);
-            float x = (float) look.px(n.lon), y = (float) look.py(n.lat);
+            float x = (float) at.px(n.lon), y = (float) at.py(n.lat);
             p.setStyle(Paint.Style.FILL);
             p.setColor(0xFF000400);
             g.drawCircle(x, y, 7 * dp, p);
             p.setStyle(n.fresh ? Paint.Style.FILL : Paint.Style.STROKE);   // the shape tells it too, as on the radar
             p.setStrokeWidth(2 * dp);
-            p.setColor(n.fresh ? 0xFFFFC857 : 0xFFE8F4F2);
+            p.setColor(n.fresh ? colors[1] : 0xFFE8F4F2);
             g.drawCircle(x, y, (n.fresh ? 5 : 4) * dp, p);
         }
-        if (known) {
+        if (here.at != null) {
             p.setStyle(Paint.Style.FILL);
             p.setColor(0xFF000400);
             g.drawCircle(w / 2f, h / 2f, 8 * dp, p);
-            p.setColor(0xFF19D6C2);
+            p.setColor(colors[0]);
             g.drawCircle(w / 2f, h / 2f, 6 * dp, p);
         }
         return b;

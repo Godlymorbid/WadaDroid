@@ -4,6 +4,7 @@ package app.wadadroid;
 import android.content.Context;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Looper;
 import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
@@ -47,6 +48,9 @@ final class MeshStore {
     private long shown;
     private boolean unsaved;
     private long due;                                       // when the next update is planned; 0 = none
+    private Chats chats;                                    // opened when it is first needed
+    private volatile String importing = "";                 // the radio whose older chats wadamesh may still have
+    private long importBefore;
     private final Runnable later = () -> guarded(this::show);
     private final Runnable alert = () -> guarded(() -> Alerts.show(MeshStore.this.c, latest()));
 
@@ -109,6 +113,127 @@ final class MeshStore {
         });
     }
 
+    // ---- the chats ----
+
+    interface Done { void done(int why); }   // 0, or a text that says why not
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    private static final List<Runnable> watchers = new ArrayList<>();   // main thread only
+
+    /** Runs on the main thread after every change of a chat. */
+    static void watch(Runnable r, boolean on) { if (on) watchers.add(r); else watchers.remove(r); }
+
+    private static void tell() { main.post(() -> { for (Runnable r : new ArrayList<>(watchers)) r.run(); }); }
+
+    /** Only inside {@link #work}. */
+    Chats chats() {
+        if (chats != null) return chats;
+        Chats all = new Chats(c);
+        if (all.begin()) all.together(() -> {   // what the widgets kept until now
+            for (String name : files.names()) if (name.endsWith(".json")) keep(all, load(files, name));
+            if (data != null) keep(all, data);
+        });
+        all.tidy();
+        return chats = all;
+    }
+
+    private static void keep(Chats all, MeshData d) {
+        for (MeshData.Message m : d.messages) all.add(d.key, d.chatOf(m), m, m.mine ? Chats.SENT : Chats.GOT, 0);
+        all.readAll(d.key);
+    }
+
+    /** Sends it, or says why not. done: on this store's thread. */
+    void send(String chat, String words, Done done) {
+        run(() -> {
+            MeshData d = latest();
+            String text = Frame.clean(words), radio = d.key;
+            long now = System.currentTimeMillis();
+            MeshData.Message m = d.write(chat, text, Math.max(now / 1000, chats().lastSent(radio) / 1000 + 1));
+            int why = radio.isEmpty() ? R.string.c_no_radio : link == WS ? R.string.c_wifi : m == null ? (chat.startsWith("c:") ? R.string.c_no_channel : R.string.c_no_contact)
+                    : text.isEmpty() ? R.string.c_empty : text.getBytes(StandardCharsets.UTF_8).length > d.room(chat) ? R.string.c_too_long : 0;
+            if (why != 0) { done.done(why); return; }
+            m.at = now;
+            chats().add(radio, chat, m, Chats.SENDING, 0);
+            tell();
+            main.post(() -> Radio.get(c).text(MeshData.command(m), m.channel >= 0 ? m.title : null, ok -> run(() -> {
+                chats().set(radio, m, ok ? Chats.SENT : Chats.FAILED, 0);
+                tell();
+                done.done(ok ? 0 : R.string.c_not_sent);
+            })));
+        });
+    }
+
+    void deleteChat(String chat) {
+        run(() -> {
+            MeshData d = latest();
+            chats().drop(d.key, chat);
+            gone(d, d.forget(chat));
+        });
+    }
+
+    void deleteMessage(long id) {
+        run(() -> {
+            MeshData d = latest();
+            Chats.Row r = chats().get(id);
+            chats().drop(id);
+            gone(d, r != null && d.messages.removeIf(m -> m.mine == r.mine && m.sent == r.sent && m.text.equals(r.text) && d.chatOf(m).equals(r.chat)));
+        });
+    }
+
+    /** The widgets must not show it any longer either. */
+    private void gone(MeshData d, boolean kept) {
+        if (kept && !d.key.isEmpty()) {
+            if (data == d) unsaved = true; else write(file(d.key), d);
+            changed |= MeshData.MESSAGES;
+            show();
+        }
+        tell();
+    }
+
+    /** When the contacts of the connected radio last changed, or -1. */
+    long contactsAt() { return data == null ? -1 : data.contactsAt; }
+
+    // ---- once per radio: what wadamesh saved before the app had chats of its own ----
+
+    private static String imported(String key) { return "history " + key.substring(0, 16); }
+
+    boolean wantsHistory() { return !importing.isEmpty(); }
+
+    void history(byte[] file) {
+        run(() -> {
+            if (importing.isEmpty() || data == null) return;
+            MeshData d = data;
+            chats().together(() -> {
+                int lost = 0;
+                for (OldChats.One o : OldChats.read(file)) {
+                    String chat = o.channel ? "c:" + o.chat : person(d, o.chat);
+                    if (chat.isEmpty()) lost++; else chats().addOld(d.key, chat, o, importBefore);
+                }
+                if (lost > 0) Log.i(WidgetKit.TAG, "history: " + lost + " of people who are no longer contacts");
+            });
+        });
+    }
+
+    /** wadamesh files them under a name. Two contacts with the same one: then nobody can tell. */
+    private static String person(MeshData d, String name) {
+        String one = "";
+        for (MeshData.Node n : d.nodes.values()) {
+            if (!n.name.equals(name) || !n.contact) continue;
+            if (!one.isEmpty()) return "";
+            one = "p:" + n.key.substring(0, 12);
+        }
+        return one;
+    }
+
+    void historyDone() {
+        run(() -> {
+            if (importing.isEmpty() || data == null) return;
+            WidgetKit.prefs(c).edit().putBoolean(imported(importing), true).apply();
+            importing = "";
+            chats().readAll(data.key);
+            tell();
+        });
+    }
+
     // ---- on the store's own thread ----
 
     void work(Runnable r) { run(r); }
@@ -134,6 +259,8 @@ final class MeshStore {
     private void stop() {
         link = NONE;
         linked = false;
+        importing = "";
+        tell();
         if (data == null) return;
         changed |= MeshData.STATUS;
         show();
@@ -176,13 +303,21 @@ final class MeshStore {
         changed |= EVERYTHING;
         for (byte[] e : early) take(Arrays.copyOfRange(e, 1, e.length), e[0] == 1);
         early.clear();
+        if (!WidgetKit.prefs(c).getBoolean(imported(key), false)) { importBefore = chats().oldest(key); importing = key; }
+        tell();
     }
 
     private void take(byte[] b, boolean toRadio) {
         if (toRadio) { data.out(b); return; }
         changed |= data.in(b, System.currentTimeMillis());
         unsaved = true;
-        if (b.length > 0 && (b[0] & 0xff) == 0x88 && RadarWallpaper.listens()) RadarWallpaper.heard(data.trail());
+        int code = b.length == 0 ? 0 : b[0] & 0xff;
+        if (code == 0x88 && (RadarWallpaper.listens() || PageScreen.listens())) { RadarWallpaper.heard(data.trail()); PageScreen.heard(data.trail()); }
+        if (data.fresh != null) {
+            MeshData.Message m = data.fresh;
+            chats().add(data.key, data.chatOf(m), m, m.mine ? Chats.SENT : Chats.GOT, code == 6 && b.length >= 6 ? new Frame(b).u32(2) : 0);
+            tell();
+        } else if (code == 0x82 && b.length >= 5 && chats().delivered(data.key, new Frame(b).u32(1))) tell();
         if (data.fresh != null && Alerts.got(c, data.fresh)) {
             work.removeCallbacks(alert);
             work.postDelayed(alert, ALERT_MS);
@@ -208,7 +343,7 @@ final class MeshStore {
         if (what == 0 || !WidgetKit.any(c)) return;
         if (dark) { undrawn = what; return; }   // see lit()
         MeshData d = data != null ? data : read(c);
-        for (WidgetBase w : WidgetKit.ALL) if ((what & w.shows()) != 0) WidgetBase.drawAll(c, w, d);
+        for (WidgetBase w : WidgetKit.ALL) if (w.wants(c, what)) WidgetBase.drawAll(c, w, d);
         Log.i(WidgetKit.TAG, "drawn for " + what + ": " + d.nodes.size() + " nodes, " + d.messages.size() + " messages" + (linked ? "" : ", no link"));
     }
 

@@ -9,4 +9,6 @@
     android:initialLayout="@layout/w_loading"
     android:previewLayout="@layout/w_preview_signal"
     android:previewImage="@drawable/sig_4"
-    android:description="@string/w_signal_about" />
+    android:description="@string/w_signal_about"
+    android:configure="app.wadadroid.WidgetSetup"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

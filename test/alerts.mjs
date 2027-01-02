@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Notifications for new messages: only when wanted, only while the app is not in sight, one per chat.
 // See lib.mjs and softradio.mjs. Needs no mock node.
-import { home, app, attach, sh, sleep, check, must, finish, js, until, tapEl, shot, press, screen, withRadio, running } from './lib.mjs';
+import { home, app, attach, sh, sleep, check, must, finish, js, until, tapEl, shot, press, screen, shows, withRadio, running } from './lib.mjs';
 import { SoftRadio } from './softradio.mjs';
 
 const PORT = +(process.env.RADIO_PORT ?? 18770);
@@ -39,14 +39,16 @@ check('a second one joins it', alerts().length === 1 && /are you there\?[\s\S]*b
 radio.post('Harbor: net starts at eight'); radio.post('Ben: I will be late');
 check('a channel has its own, a quiet one', await when(() => alerts().length === 2) && alerts().some(a => a.tag === 'c:Public' && a.kind === 'channels'), names());
 await sleep(6000); sh('shell', 'cmd statusbar expand-notifications'); await sleep(2500); shot('n-shade');   // once nothing pops up or moves any more
-const inChat = name => until(`(p => !!p && p[1] < 50)(wadamesh.findText('${name}'))`, 15000);
-const front = () => /topResumedActivity=.*app\.wadadroid\/\.MainActivity/.test(sh('shell', 'dumpsys activity activities | grep topResumedActivity'));
+const inChat = async (name, words) => { const t = await shows(words); return t.split(' | ').includes(name); };
+const front = () => /topResumedActivity=.*app\.wadadroid\/\.ChatScreen/.test(sh('shell', 'dumpsys activity activities | grep topResumedActivity'));
 let taps = 0;
 while (taps < 3 && !front()) { taps++; await press('bring the long antenna', 2); await sleep(2000); }
-check('a tap opens the app', front(), taps + ' tap(s)');
-check('which clears them all', await when(() => !alerts().length), names());
-await attach(); await running();
-check('and is in the chat', await inChat('Ana')); shot('n-chat');
+check('a tap opens its chat', front(), taps + ' tap(s)');
+check('with its messages', await inChat('Ana', /are you there\?.*bring the long antenna/)); shot('n-chat');
+check('which clears this one only', await when(() => alerts().length === 1) && alerts()[0]?.tag === 'c:Public', names());
+radio.direct('Ana', 'in sight'); await sleep(3000); check('nothing is announced for the chat in sight', alerts().length === 1, names());
+await app(); await attach(); await running();
+check('opening the app clears the rest', await when(() => !alerts().length), names());
 check('and has the messages', await until(`wadamesh.findInStorage('bring the long antenna').length && wadamesh.findInStorage('net starts at eight').length`, 15000));
 
 // His name is also in what he wrote on a channel, which is higher up in the list.
@@ -54,15 +56,15 @@ await home(); await sleep(1500); radio.direct('Ben', 'see you at noon'); await s
 check('two chats again', await when(() => alerts().length === 2), names());
 await sleep(6000); sh('shell', 'cmd statusbar expand-notifications'); await sleep(2500);
 taps = 0; while (taps < 3 && !front()) { taps++; await press('see you at noon', 2); await sleep(2000); }
-await attach(); await running(); check('from another chat to the right one', await inChat('Ben')); shot('n-chat2');
+check('from another chat to the right one', await inChat('Ben', /see you at noon/)); shot('n-chat2');
 
 // The app was swiped away: the page starts anew.
 await home(); await sleep(1500); sh('shell', 'am stack remove ' + sh('shell', 'am stack list').match(/taskId=(\d+): app\.wadadroid\/app\.wadadroid\.MainActivity/)[1]); await sleep(2500);
 radio.post('Harbor: who is on the hill?'); check('announced without the page', await when(() => alerts().length === 1), names());
 await sleep(6000); sh('shell', 'cmd statusbar expand-notifications'); await sleep(2500);
 taps = 0; while (taps < 3 && !front()) { taps++; await press('(?:Harbor: )?who is on the hill\\?', 2); await sleep(2000); }
-await attach(); await running(); check('and a fresh start ends in its chat', await inChat('Public')); shot('n-chat3');
-await sleep(1000); check('once', await js(`WadaNative.chat()===''`));
+check('and its chat opens without the page', await inChat('Public', /who is on the hill\?/)); shot('n-chat3');
+await app(); await attach(); await running(); await sleep(1500);
 
 sh('shell', 'input keyevent SLEEP'); await sleep(2000); radio.direct('Ben', 'with the screen off');
 check('also with the app in front but the screen off', await when(() => alerts().length === 1), names());

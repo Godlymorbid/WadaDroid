@@ -10,6 +10,8 @@ import android.util.SizeF;
 import android.view.View;
 import android.widget.RemoteViews;
 
+import app.wadadroid.WidgetLook.Choice;
+
 import java.text.SimpleDateFormat;
 import java.time.format.TextStyle;
 import java.util.Date;
@@ -48,10 +50,14 @@ public class WeatherWidget extends WidgetBase {
     @Override int shows() { return MeshData.WEATHER; }
     @Override int title() { return R.string.w_weather; }
     @Override int about() { return R.string.w_weather_about; }
+    @Override Choice[] choices() { return new Choice[]{Choice.BACK}; }
     @Override Class<?> setup() { return WeatherSetup.class; }
 
     @Override
-    public void onDeleted(Context c, int[] ids) { Weather.tidy(c, ids); }
+    public void onDeleted(Context c, int[] ids) {
+        super.onDeleted(c, ids);
+        Weather.tidy(c, ids);
+    }
 
     @Override
     public void onDisabled(Context c) {
@@ -60,7 +66,12 @@ public class WeatherWidget extends WidgetBase {
     }
 
     @Override
-    void draw(Context c, AppWidgetManager m, int id, MeshData d) {
+    void draw(Context c, AppWidgetManager m, int id, MeshData d) { WidgetKit.push(m, id, WidgetKit.sized(m, id, SIZES, looks(c, id, d))); }
+
+    /** The largest one, for its page. */
+    static RemoteViews page(Context c, int id, MeshData d) { return looks(c, id, d).build(SIZES.length - 1); }
+
+    private static WidgetKit.Builder looks(Context c, int id, MeshData d) {
         long now = System.currentTimeMillis();
         WeatherChoice w = Weather.choice(c, id);
         if (w == null && !d.weather.isEmpty()) {   // not set up, but there is something to show
@@ -68,17 +79,19 @@ public class WeatherWidget extends WidgetBase {
             w.heard = true;
         }
         WeatherChoice chosen = w;
+        WidgetLook look = WidgetKit.look(c, id);
         Forecast f = w == null || !w.internet ? null : Weather.saved(c, w);
         WeatherLook l = w == null ? null : WeatherLook.of(w, f, d, now);
         boolean none = l == null || l.empty != WeatherLook.Empty.NO;
         String words = l == null ? c.getString(R.string.w_set_up) : none ? c.getString(why(l.empty)) : l.words;
         String asOf = none ? "" : WidgetKit.asOf(c, l.at);
         int icon = none ? 0 : l.heard ? R.drawable.wx_heard : icon(f.code[l.hour], f.light[l.hour]);
-        PendingIntent open = WidgetKit.openSetup(c, WeatherSetup.class, id);
+        PendingIntent open = Weather.choice(c, id) == null ? WidgetKit.openSetup(c, WeatherSetup.class, id) : PageScreen.open(c, PageScreen.Page.WEATHER, id);
         PendingIntent refresh = PendingIntent.getBroadcast(c, 0, new Intent(c, WeatherWidget.class).setAction(REFRESH)
                 .addFlags(Intent.FLAG_RECEIVER_FOREGROUND), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        WidgetKit.push(m, id, WidgetKit.sized(m, id, SIZES, i -> {
+        return i -> {
             RemoteViews v = new RemoteViews(c.getPackageName(), LAYOUTS[i]);
+            WidgetKit.dress(v, look, 0);
             v.setTextViewText(R.id.temp, none ? "" : l.temp);
             v.setViewVisibility(R.id.temp, none ? View.GONE : View.VISIBLE);
             v.setTextViewText(R.id.words, words);
@@ -90,7 +103,7 @@ public class WeatherWidget extends WidgetBase {
             v.setOnClickPendingIntent(android.R.id.background, open);
             if (i >= 3) large(c, v, chosen, f, l, now, i == 4 || i == 6, i < 5 ? 4 : 5, refresh);
             return v;
-        }));
+        };
     }
 
     private static void large(Context c, RemoteViews v, WeatherChoice w, Forecast f, WeatherLook l, long now, boolean tall, int cells, PendingIntent refresh) {

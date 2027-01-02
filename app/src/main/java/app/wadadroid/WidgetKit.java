@@ -17,6 +17,7 @@ import android.util.SizeF;
 import android.widget.RemoteViews;
 
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -33,6 +34,21 @@ final class WidgetKit {
     private WidgetKit() { }
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("widgets", Context.MODE_PRIVATE); }
+
+    static WidgetLook look(Context c, int id) { return WidgetLook.of(prefs(c).getAll(), id); }
+
+    /** The main color, that of a node heard lately, and that of an older one. */
+    static int[] colors(Context c, WidgetLook l) {
+        int[] k = RadarScene.colors(c, RadarLook.of(Collections.singletonMap(RadarLook.Choice.COLOR.name(), l.get(WidgetLook.Choice.COLOR))));
+        return new int[]{0xFF000000 | k[0], 0xFF000000 | k[1], 0xFF000000 | k[2]};
+    }
+
+    /** The background, and the main color for these texts. */
+    static void dress(RemoteViews v, WidgetLook l, int color, int... texts) {
+        int b = l.get(WidgetLook.Choice.BACK);
+        v.setInt(android.R.id.background, "setBackgroundResource", b == WidgetLook.NONE ? R.drawable.widget_bg_none : b == WidgetLook.HALF ? R.drawable.widget_bg_half : R.drawable.widget_bg);
+        for (int t : texts) v.setTextColor(t, color);
+    }
 
     static int[] ids(Context c, Class<?> kind) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);   // null on the few devices without widgets

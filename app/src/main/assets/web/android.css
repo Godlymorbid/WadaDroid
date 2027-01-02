@@ -6,7 +6,7 @@
 #wd-start{display:none}
 body.wd-start #wd-start{flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; align-items:center;
   gap:10px; padding:24px; text-align:center}
-body.wd-start #stage,body.wd-start #mode,body.wd-start #btn-connect,body.wd-start #btn-backup,body.wd-start #btn-restore{display:none}
+body.wd-start #wd-chats,body.wd-start #stage,body.wd-start #mode,body.wd-start #btn-connect,body.wd-start #btn-backup,body.wd-start #btn-restore{display:none}
 #wd-start img{margin-top:auto}
 body.wd-start .brand span{display:inline!important}
 #wd-start h1{margin:10px 0 0; font-size:22px}
@@ -43,6 +43,7 @@ input,textarea,#toast,.link-help p{-webkit-user-select:text; user-select:text}
 .badge{display:block; line-height:24px; text-transform:none; letter-spacing:.02em}
 .badge[data-short]{font-size:0}
 .badge[data-short]::after{content:attr(data-short); font-size:12px}
+#wd-chats{margin-right:6px}
 .bar .btn{position:relative}
 .bar .btn::after{content:""; position:absolute; inset:-7px -3px}
 

@@ -47,10 +47,10 @@ await js(`(()=>{const t=new TextEncoder().encode(${JSON.stringify(post)}), n=Mat
   const f=new Uint8Array([17,22,0,0,1,1,0,n&255,n>>8&255,n>>16&255,n>>>24,...t]); WadaNative.wsData(false, btoa(String.fromCharCode(...f)))})()`);
 await sleep(1000); await home();
 check('weather heard on the mesh shows without a setup', /34/.test(await shows(/34/)));
-check('a tap opens the setup', await press('34[^"]{0,3}') && await shows(/Weather heard on the mesh/)); shot('w-weather-setup');
+check('a tap opens the setup', await press('34[^"]{0,3}') && await shows(/Weather heard on the mesh/)); shot('w-weather-setup');   // for it is not set up yet
 check('it can be saved', await press('Save'));
 await home(); check('the weather heard on the mesh is shown', /34/.test(await shows(/34/))); await sleep(800); shot('w-weather-heard');
-await press('34[^"]{0,3}'); await shows(/Forecast from the internet/); await press('Weather heard on the mesh'); await press('Forecast from the internet');
+await press('34[^"]{0,3}'); check('now a tap opens its page', await shows(/Map and tools/)); await press('Widget settings'); await shows(/Forecast from the internet/); await press('Weather heard on the mesh'); await press('Forecast from the internet');
 must('the place field is there', await press('City or postal code')); sh('shell', 'input text London'); await sleep(500); sh('shell', 'input keyevent ENTER');
 must('a place is found', /London, England/.test(await shows(/London, England/))); shot('w-weather-place');
 await press('London, England[^"]*'); await press('Save'); await home();

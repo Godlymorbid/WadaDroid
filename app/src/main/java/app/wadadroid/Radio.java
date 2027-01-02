@@ -50,6 +50,7 @@ final class Radio implements Relay.Out {
     private RadioService service;
     private boolean starting;         // asked Android for the service; it is not there yet
     private boolean visible, blocked; // blocked: it needs the user, so trying again is no use
+    private int near;                 // so many of the app's own screens are in sight
     private int kind = NONE;          // of the open link
     private LinkProblem problem;
     private int tries;
@@ -145,13 +146,13 @@ final class Radio implements Relay.Out {
      */
     private void letGoSoon() {
         main.removeCallbacks(letGo);
-        if (visible || held() || kind != MeshStore.BLE) return;
+        if (visible || near > 0 || held() || kind != MeshStore.BLE) return;
         main.postDelayed(letGo, LET_GO_MS);
         alarm(LET_GO_MS);   // with the screen off the phone may sleep through it
     }
 
     private void letGo() {
-        if (visible || held() || kind != MeshStore.BLE) return;
+        if (visible || near > 0 || held() || kind != MeshStore.BLE) return;
         say("let go: nothing needs it");
         close();
     }
@@ -199,7 +200,7 @@ final class Radio implements Relay.Out {
     private void retry() {
         main.removeCallbacks(again);
         alarm(0);
-        if (!held() || kind != NONE || blocked || problem == LinkProblem.BT_OFF || wantedId().isEmpty() || visible && page != null) return;
+        if (!held() && near == 0 || kind != NONE || blocked || problem == LinkProblem.BT_OFF || wantedId().isEmpty() || visible && page != null) return;
         int ms = Math.min(LAST_MS, FIRST_MS << Math.min(tries, 6));
         tries++;
         if (ms <= 8000) awake.acquire(ms + 3000); else alarm(ms);
@@ -228,7 +229,7 @@ final class Radio implements Relay.Out {
         one.relay.tick();
     }
 
-    private void await() { if (held() && kind == NONE && !(visible && page != null)) air.await(wantedId()); }
+    private void await() { if ((held() || near > 0) && kind == NONE && !(visible && page != null) && !wantedId().isEmpty()) air.await(wantedId()); }
 
     // ---- from the links ----
 
@@ -287,6 +288,47 @@ final class Radio implements Relay.Out {
         if (!relay.present() && (code == 0x83 || code == Relay.DATA || Relay.isMessage(code))) awake.acquire(6000);   // long enough to fetch and save
         mesh.fromRadio(kind, frame);
         relay.received(frame);
+        if (code == 5 && near > 0) sync();
+    }
+
+    // ---- the app's own screens, which do without the page ----
+
+    /** One of them came into sight, or left it. */
+    void near(boolean now) {
+        near += now ? 1 : -1;
+        if (near > 1 || now && near != 1) return;
+        if (now) {
+            blocked = false;
+            if (prefs.getBoolean(PAUSED, false)) prefs.edit().remove(PAUSED).apply();
+            usb.check();
+            hold();
+            reach();
+            sync();
+        } else { hold(); letGoSoon(); }
+    }
+
+    /** Try now, not when the next try is due. */
+    private void reach() {
+        if (kind != NONE || visible && page != null) return;
+        tries = 0;
+        main.removeCallbacks(again);
+        await();
+    }
+
+    private void sync() {
+        if (kind == NONE) return;
+        mesh.work(() -> {
+            long since = mesh.contactsAt();
+            if (since >= 0) main.post(() -> relay.sync(since));
+        });
+    }
+
+    /** A message that the user wrote outside the page. See {@link Relay#text}. */
+    void text(byte[] frame, String channel, Relay.Sent sent) {
+        awake.acquire(10000);
+        hold();
+        reach();
+        relay.text(frame, channel, sent);
     }
 
     // ---- from the page ----

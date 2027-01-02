@@ -60,6 +60,7 @@ public class PickSetup extends Activity {
         hide.setVisibility(chat ? View.VISIBLE : View.GONE);
         hide.setChecked(MessagesWidget.hidesText(this, id));
 
+        findViewById(R.id.looks).setOnClickListener(v -> startActivity(new Intent(this, WidgetSetup.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)));
         findViewById(R.id.cancel).setOnClickListener(v -> { setResult(RESULT_CANCELED, result); finish(); });
         save.setOnClickListener(v -> {
             int at = list.getCheckedItemPosition();
@@ -98,10 +99,7 @@ public class PickSetup extends Activity {
     private static Map<String, String> chats(MeshData d) {
         Map<String, String> all = new LinkedHashMap<>();
         for (int i = d.messages.size() - 1; i >= 0; i--) { String s = d.chatOf(d.messages.get(i)); all.putIfAbsent(s, d.chatName(s)); }
-        for (String s : d.channels.values()) all.putIfAbsent("c:" + s, s);
-        d.nodes.values().stream().filter(n -> n.contact && (n.type == MeshData.CHAT || n.type == MeshData.ROOM))
-                .sorted((a, b) -> MeshData.nameOf(a).compareToIgnoreCase(MeshData.nameOf(b)))
-                .forEach(n -> all.putIfAbsent("p:" + n.key.substring(0, 12), MeshData.nameOf(n)));
+        for (String s : d.chats()) all.putIfAbsent(s, d.chatName(s));
         return all;
     }
 }

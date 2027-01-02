@@ -73,8 +73,7 @@ public class MainActivity extends Activity {
     private final Runnable sleep = this::sleep;
     private int crashes;
     private long lastCrash, backAsked;
-    private volatile String chat = "";   // the one to open
-    private volatile long chatAsked;
+    private volatile long mapAsked;      // 0: nobody did
     private int nextRequest = 100;
     private final SparseArray<Result> results = new SparseArray<>();
     private final SparseArray<Granted> grants = new SparseArray<>();
@@ -324,30 +323,24 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         if (web != null && UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(i.getAction())) bridge.usbAttached();
-        if (want(i) && web != null) bridge.chatWanted();
+        if (want(i) && web != null) bridge.mapWanted();
     }
 
-    // ---- the chat of a tapped notification. The page asks for it, for it may still have to load. ----
+    // ---- a tap on the map widget. The page asks for it, for it may still have to load. ----
 
-    /** name: what to look for, "" to only open the app. The data makes it one of its own for each chat. */
-    static PendingIntent toChat(Context c, String chat, String name, String text) {
-        Intent i = new Intent(c, MainActivity.class).setData(Uri.fromParts("chat", chat, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra("name", name).putExtra("text", text);
-        return PendingIntent.getActivity(c, 20, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    static PendingIntent toMap(Context c) {
+        return PendingIntent.getActivity(c, 11, new Intent(c, MainActivity.class).setData(Uri.parse("page:map")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private boolean want(Intent i) {
-        String name = i.getData() != null && "chat".equals(i.getData().getScheme()) ? i.getStringExtra("name") : null;
-        if (name == null || name.isEmpty()) return false;
-        String text = i.getStringExtra("text");
-        try { chat = new JSONObject().put("name", name).put("text", text == null ? "" : text).toString(); }
-        catch (JSONException e) { return false; }
-        chatAsked = SystemClock.elapsedRealtime();
+        if (i.getData() == null || !"page".equals(i.getData().getScheme())) return false;
+        mapAsked = SystemClock.elapsedRealtime();
         return true;
     }
 
-    String chat() { return SystemClock.elapsedRealtime() - chatAsked < 60000 ? chat : ""; }
-    void chatDone() { chat = ""; }
+    boolean wantsMap() { return mapAsked != 0 && SystemClock.elapsedRealtime() - mapAsked < 60000; }
+    void mapDone() { mapAsked = 0; }
 
     /** Without it the app works the same, but Android hides what keeps it running. */
     void askNotifications(Granted g) {

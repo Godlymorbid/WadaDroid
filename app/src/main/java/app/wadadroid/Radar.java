@@ -10,7 +10,6 @@ import java.util.Map;
 final class Radar {
     /** Drawn filled. Repeaters often advertise only twice a day. */
     static final long FRESH = 12 * 3600000L;
-    private static final long GONE = 7 * 86400000L;
 
     static final class Dot {
         String key, name;
@@ -43,13 +42,16 @@ final class Radar {
     static Radar of(MeshData d, long now) { return of(d, now, radio(d)); }
 
     /** from: the middle, {lat, lon} in degrees, or null. */
-    static Radar of(MeshData d, long now, double[] from) {
+    static Radar of(MeshData d, long now, double[] from) { return of(d, now, from, WidgetLook.USUAL, 0); }
+
+    /** Only the nodes this widget is to show. km: how far the outer ring is, or 0 to fit them. */
+    static Radar of(MeshData d, long now, double[] from, WidgetLook look, double km) {
         Radar r = new Radar();
         r.here = from != null;
         long known = d.knownAt(now);
         for (MeshData.Node n : d.nodes.values()) {
             // Not heard for a week is gone; a contact without any time is drawn as an old one.
-            if (n.heard == 0 ? !n.contact : known - n.heard > GONE) continue;
+            if (!look.wants(n) || (n.heard == 0 ? !n.contact || look.is(WidgetLook.Choice.HEARD) : known - n.heard > look.heardMs())) continue;
             r.nodes++;
             if (!n.placed()) { r.unplaced++; continue; }
             if (!r.here) continue;
@@ -64,19 +66,47 @@ final class Radar {
             p.lon = n.lon / 1e6;
             r.dots.add(p);
         }
-        r.measure();
+        r.measure(km);
         r.lines.putAll(d.lines);
         return r;
     }
 
     /** Once the dots are there: nearest first, and how far the outer ring is. */
-    void measure() {
+    void measure() { measure(0); }
+
+    private void measure(double km) {
         dots.sort((x, y) -> Double.compare(x.km, y.km));
-        if (dots.isEmpty()) return;
+        reach = km;
+        if (km > 0) for (Dot p : dots) if (p.km > km) far++;
+        if (dots.isEmpty() || km > 0) return;
         // One node very far away, or with a wrong position, must not press all others into the middle.
         int n = dots.size();   // with few nodes the farthest must not be its own measure
         double most = Math.max(0.5, (n < 5 ? 10 : 5) * dots.get(n < 3 ? n - 1 : (n - 1) * 3 / 4).km);
         for (Dot p : dots) if (p.km <= most) reach = Math.max(0.5, p.km); else far++;
+    }
+
+    /** A packet went this way. */
+    static final class Link {
+        Dot a, b;      // null: the middle
+        float left;    // 1 to 0, as it fades
+    }
+
+    /** The lines of the last while, oldest first. me: the radio is in the middle. */
+    List<Link> links(long now, long within, boolean me) {
+        List<Link> all = new ArrayList<>();
+        Map<String, Dot> by = new HashMap<>();
+        for (Dot p : dots) by.put(p.key.substring(0, Math.min(12, p.key.length())), p);
+        for (Map.Entry<String, Long> e : lines.entrySet()) {
+            String[] ends = e.getKey().split(">");
+            Link l = new Link();
+            l.left = RadarLook.left(now - e.getValue(), within);
+            l.a = by.get(ends[0]);
+            l.b = by.get(ends[1]);
+            boolean toMe = ends[0].equals(MeshData.ME) || ends[1].equals(MeshData.ME);
+            if (l.left > 0 && (toMe ? me && (l.a != null || l.b != null) : l.a != null && l.b != null)) all.add(l);
+        }
+        all.sort((x, y) -> Float.compare(x.left, y.left));
+        return all;
     }
 
     /** The distance of the outer ring. Anything farther is drawn on it. */

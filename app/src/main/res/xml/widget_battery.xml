@@ -9,4 +9,6 @@
     android:initialLayout="@layout/w_loading"
     android:previewLayout="@layout/w_preview_battery"
     android:previewImage="@drawable/n_battery"
-    android:description="@string/w_power_about" />
+    android:description="@string/w_power_about"
+    android:configure="app.wadadroid.WidgetSetup"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

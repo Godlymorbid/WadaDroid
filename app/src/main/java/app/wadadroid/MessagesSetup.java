@@ -7,8 +7,10 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.widget.CheckBox;
 
-/** One question about a messages widget: may everyone who sees the home screen read them? */
+/** Which messages a widget shows, and whether everyone who sees the home screen may read them. */
 public class MessagesSetup extends Activity {
+    private WidgetOptions options;
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -19,11 +21,19 @@ public class MessagesSetup extends Activity {
         setContentView(R.layout.messages_setup);
         CheckBox hide = findViewById(R.id.hide);
         hide.setChecked(MessagesWidget.hidesText(this, id));
+        options = new WidgetOptions(this, findViewById(R.id.options), new MessagesWidget(), id, state);
         findViewById(R.id.cancel).setOnClickListener(v -> { setResult(RESULT_CANCELED, result); finish(); });
         findViewById(R.id.save).setOnClickListener(v -> {
             MessagesWidget.hideText(this, id, hide.isChecked());
+            options.save();
             finish();
         });
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (options != null) options.keep(state);
     }
 
     @Override
