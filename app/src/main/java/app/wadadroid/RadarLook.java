@@ -10,7 +10,7 @@ final class RadarLook {
     enum Choice {
         COLOR(0, 0, 8), HUE(170, 0, 359), BACK(0, 0, 2), LIGHT(100, 30, 100),
         NAMES(0, 0, 2), LOCKED(1, 0, 1), OLD(1, 0, 1),
-        MOVE(0, 0, 4), SPEED(1, 0, 2), LASTS(3, 0, 3), SMOOTH(0, 0, 1), ANYWAY(0, 0, 1),
+        MOVE(0, 0, 4), SPEED(1, 0, 2), LASTS(3, 0, 3), SMOOTH(0, 0, 1), ANYWAY(0, 0, 1), FADE(0, 0, 5),
         SIZE(2, 0, 2), PLACE(1, 0, 2), RINGS(1, 0, 1), FAR(0, 0, 1);
 
         final int usual, least, most;
@@ -36,6 +36,7 @@ final class RadarLook {
 
     private static final int[] TURN_MS = {12000, 8000, 4000};
     private static final long[] LASTS_MS = {30000, 60000, 300000, Long.MAX_VALUE};
+    private static final long[] FADE_MS = {0, 60000, 600000, 3600000, 6 * 3600000, 24 * 3600000};
     private static final float[] SIZES = {0.6f, 0.8f, 1}, PLACES = {0.28f, 0.45f, 0.66f};
 
     private final int[] v = new int[Choice.values().length];
@@ -61,6 +62,12 @@ final class RadarLook {
     int turnMs() { return TURN_MS[get(Choice.SPEED)]; }
     /** How long it moves after it came into sight. */
     long lastsMs() { return live() ? Long.MAX_VALUE : LASTS_MS[get(Choice.LASTS)]; }   // Live rests by itself
+    /** How long a line stays once its packet has come by. 0: it goes with the packet, in 3 s. */
+    long fadeMs() { return live() ? FADE_MS[get(Choice.FADE)] : 0; }
+    /** What is left of a line of this age, 1 to 0. One from the future was drawn before the phone's clock was set back. */
+    static float left(long age, long fadeMs) { return age >= fadeMs || age < -60000 ? 0 : 1 - Math.max(0, age) / (float) fadeMs; }
+    /** So often does a line that fades look any different. */
+    static long stepMs(long fadeMs) { return Math.max(1000, fadeMs / 60); }
     /** Of the largest circle that fits. */
     float size() { return SIZES[get(Choice.SIZE)]; }
     /** Where its middle is, from the top (0) to the bottom (1) of an upright screen. */

@@ -155,6 +155,46 @@ public class MeshDataTest {
         assertEquals("Hiking", d.chatName("c:Hiking"));
     }
 
+    @Test public void remembersForADayBetweenWhomPacketsWent() throws Exception {
+        String a = "aa" + zeros(31), b = "bb" + zeros(31), ab = MeshData.line(a, b), bMe = MeshData.line(b, MeshData.ME);
+        knows(a, "A", MeshData.REPEATER);
+        knows(b, "B", MeshData.REPEATER);
+        in("8814b01502aabb11dead", NOW);                       // A, B, this radio
+        assertEquals(2, d.lines.size());
+        assertEquals(NOW, (long) d.lines.get(ab));
+        in("8814b01502bbaa11dead", NOW + 1000);                // the other way round: the same line
+        assertEquals(NOW + 1000, (long) d.lines.get(ab));
+        assertEquals(NOW, (long) d.lines.get(bMe));
+        in("8814b01502abbb11dead", NOW + 2000);                // from one it does not know
+        assertEquals(3, d.lines.size());
+        assertEquals(d.lines, MeshData.fromJson(new JSONObject(json())).lines);
+        in("8814b0150011dead", NOW + 86400000L + 1500);
+        assertEquals("[" + bMe + "]", d.lines.keySet().toString());
+    }
+
+    private void knows(String key, String name, int type) {
+        MeshData.Node n = new MeshData.Node(key);
+        n.name = name;
+        n.type = type;
+        n.contact = true;
+        d.nodes.put(key, n);
+    }
+
+    @Test public void aChatIsOnlySearchedForWhenItsNameIsNoPartOfAnother() {
+        knows("aa11aa11aa11ff", "Ben", 1);
+        knows("bb11aa11aa11ff", "Ben's repeater", 2);   // has no chat
+        d.channels.put(0, "Public");
+        assertEquals("Ben", d.searchName("p:aa11aa11aa11"));
+        assertEquals("Public", d.searchName("c:Public"));
+        knows("cc11aa11aa11ff", "Benthe", 1);
+        assertEquals("", d.searchName("p:aa11aa11aa11"));
+        assertEquals("Benthe", d.searchName("p:cc11aa11aa11"));
+        d.channels.put(1, "#Publicity");
+        assertEquals("", d.searchName("c:Public"));
+        d.name = "Benthe's radio";
+        assertEquals("", d.searchName("p:cc11aa11aa11"));
+    }
+
     @Test public void anOlderListNeverMakesANodeOlder() {
         in("80" + REPEATER_KEY);
         in("09" + le32(T + 3600));

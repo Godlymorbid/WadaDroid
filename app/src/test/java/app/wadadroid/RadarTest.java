@@ -34,6 +34,21 @@ public class RadarTest {
         assertFalse(look().live());
     }
 
+    @Test public void linesStayForAsLongAsChosen() {
+        long day = 86400000L;
+        assertEquals(0, look("MOVE", RadarLook.LIVE).fadeMs());
+        assertEquals(60000, look("MOVE", RadarLook.LIVE, "FADE", 1).fadeMs());
+        assertEquals(day, look("MOVE", RadarLook.LIVE, "FADE", 5).fadeMs());
+        assertEquals(0, look("FADE", 5).fadeMs());             // the other styles have none
+        assertEquals(1, RadarLook.left(0, day), 0);
+        assertEquals(0.5f, RadarLook.left(day / 2, day), 0.001f);
+        assertEquals(0, RadarLook.left(day, day), 0);
+        assertEquals(0, RadarLook.left(-day, day), 0);
+        assertEquals(0, RadarLook.left(0, 0), 0);
+        assertEquals(1000, RadarLook.stepMs(60000));
+        assertEquals(1440000, RadarLook.stepMs(day));
+    }
+
     @Test public void beamAndWavePassANodeOnce() {
         assertEquals(0, RadarLook.since(RadarLook.SWEEP, 0.25f, 90, 1), 0.001f);
         assertEquals(0.5f, RadarLook.since(RadarLook.SWEEP, 0.25f, 270, 1), 0.001f);

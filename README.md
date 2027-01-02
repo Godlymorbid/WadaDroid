@@ -17,7 +17,7 @@ or paste `https://github.com/Godlymorbid/WadaDroid` into its **Add App** screen.
 **Unofficial.** WadaDroid is a community app. It is not made or endorsed by the wadamesh or
 MeshCore projects.
 
-> **Beta (0.7.0).** Found a problem? Please [open an issue](https://github.com/Godlymorbid/WadaDroid/issues).
+> **Beta (0.7.1).** Found a problem? Please [open an issue](https://github.com/Godlymorbid/WadaDroid/issues).
 
 <img src="docs/chat.png" width="260" alt="A chat in WadaDroid"> <img src="docs/store.png" width="260" alt="A tool in the Store"> <img src="docs/widgets.png" width="260" alt="The widgets on a home screen"> <img src="docs/wallpaper.png" width="260" alt="The radar live wallpaper">
 
@@ -45,11 +45,12 @@ MeshCore projects.
   choose **Move anyway**
   - **Activity** shows real traffic: it stands still until your radio hears a packet, and then a line follows the packet from
     node to node to your radio. Packets name their repeaters only by the first byte or so of their keys, so a repeater that
-    is not known, has no position or looks the same as another one leaves a gap, and now and then it can be the wrong one
+    is not known, has no position or looks the same as another one leaves a gap, and now and then it can be the wrong one.
+    **Lines fade after** keeps the lines for 3 seconds up to a day
   - **Sweep**, **Pulse** and **Blips** are only for show
 - **Message notifications**: turn them on with **⋯ > Message notifications**. They come while the app is closed, over Bluetooth or
   USB. Direct messages make a sound, and channels and rooms are quiet; change either in Android's settings for WadaDroid. Opening
-  the app clears them
+  the app clears them, and a tap on one opens its chat
 - **Runs in the background**: the app keeps the Bluetooth or USB link when you leave it, without internet or Wi-Fi, connects
   again when the radio is back in range, and keeps messages until you open the app. Android shows a quiet notification for
   this, with a Stop button. Turn it off with **⋯ > Stay connected**: then it lets go of a Bluetooth radio half a minute
@@ -70,7 +71,7 @@ it is using the radio.
 ## Limits
 
 - **RF Monitor, Airtime and Wardrive** are not available: they need direct access to the radio chip.
-- **Over Wi-Fi there are no message notifications** once the app is closed, and a notification opens the app, not the chat.
+- **Over Wi-Fi there are no message notifications** once the app is closed.
 - With standard MeshCore firmware, waiting messages go to whichever app syncs first.
 - Widgets show what the radio last heard while it was connected, with the time. **Over Wi-Fi they are updated only while
   the app is open**: it lets go of the radio about 15 seconds after you leave it.

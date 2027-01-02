@@ -31,6 +31,28 @@ const two = change(still, picture()); shot('p-activity');
 check('from Harbor, on the left, past the middle to Hilltop', two.left < mx - 150 && two.right > mx + 150 && two.above(Math.round(mx), Math.round(my - 30)), box(two));
 await sleep(5000);
 check('then it rests again', still.equals(picture()));
+
+// ---- lines that stay ----
+const last = Date.now();   // at the latest: a little before this both lines had their last packet
+const settings = async () => { sh('shell', 'am start -n app.wadadroid/.RadarSetup'); await sleep(2500);
+  for (let i = 0; i < 3 && !texts(screen()).includes('3 s'); i++) { sh('shell', 'input swipe 500 1900 500 ' + (i ? 1500 : 900) + ' 800'); await sleep(900); } };   // it may still be where it was
+const fade = () => +(sh('shell', 'run-as app.wadadroid cat shared_prefs/wallpaper.xml').match(/name="FADE" value="(\d+)"/)?.[1] ?? 0);
+await settings(); check('lines can stay for a day', await press('1 day') && fade() === 5); shot('p-fade');
+await home(); await sleep(2500);
+const day = picture(), kept = change(still, day); shot('p-day');
+check('then those from before show too', kept.left < mx - 150 && kept.right > mx + 150, box(kept));
+check('at no cost', await load(4) < 3);
+await settings(); check('or for a minute', await press('1 min') && fade() === 1);
+await home(); await sleep(2500);
+const fading = picture(); check('they are fainter by now', Date.now() - last > 55000 || !fading.equals(day) && !fading.equals(still));
+check('a minute later they are gone', await (async () => { for (let i = 0; i < 40; i++) { if (still.equals(picture())) return true; await sleep(2000); } return false; })());
+await settings(); radio.packet('Hilltop'); await sleep(2000); await home(); await sleep(2500);
+const missed = change(still, picture());
+check('what came while nobody looked shows afterwards', missed.right > mx + 150 && missed.left > mx - 40, box(missed));
+check('a fading line costs next to nothing', await load(5) < 6);
+await settings(); check('back to 3 s', await press('3 s') && fade() === 0); await home(); await sleep(2500);
+check('and nothing stays', still.equals(picture()));
+
 sh('shell', 'dumpsys battery unplug; cmd power set-mode 1'); await sleep(2500);
 try {
   const held = picture(); radio.packet('Harbor', 'Hilltop'); await sleep(900);

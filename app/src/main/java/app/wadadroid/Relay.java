@@ -39,7 +39,7 @@ final class Relay {
     static final long BATTERY_MS = 1800000;
     static final long LOOK_MS = 30000, LOOK_AWAY_MS = 60000;   // how often to ask for messages nobody told us of
     static final int DATA = 27;              // from some tool on a channel. wadamesh does not know it, waits, and stops fetching
-    private static final int CONTACT = 3;
+    private static final int CONTACT = 3, SELF = 5;
     private static final int MAX_KEPT = 400;
     private static final int SAVED_MS = 10000;   // by then wadamesh has saved what it was given
 
@@ -177,6 +177,12 @@ final class Relay {
         if (!up || out.now() - lookedAt < ms) return;
         want(NEXT_MESSAGE);
         next();
+    }
+
+    private static String hex(byte[] f, int at, int n) {
+        StringBuilder s = new StringBuilder();
+        for (int i = at; i < at + n; i++) s.append(String.format("%02x", f[i]));
+        return s.toString();
     }
 
     private static String key(byte[] f, int at) {
@@ -328,6 +334,7 @@ final class Relay {
         if (!up || f.length == 0) return;
         int code = f[0] & 0xff;
         if (code == DATA) { skip(); return; }
+        if (code == SELF && f.length >= 36) mail.belongsTo(hex(f, 4, 12));
         if (ours != NONE && answers(ours, code)) {
             int was = ours;
             ours = NONE;

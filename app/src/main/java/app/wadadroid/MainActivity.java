@@ -5,7 +5,9 @@ import android.Manifest;
 import android.annotation.TargetApi;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
@@ -39,6 +41,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.io.File;
 import java.util.List;
 
@@ -68,6 +73,8 @@ public class MainActivity extends Activity {
     private final Runnable sleep = this::sleep;
     private int crashes;
     private long lastCrash, backAsked;
+    private volatile String chat = "";   // the one to open
+    private volatile long chatAsked;
     private int nextRequest = 100;
     private final SparseArray<Result> results = new SparseArray<>();
     private final SparseArray<Granted> grants = new SparseArray<>();
@@ -113,6 +120,8 @@ public class MainActivity extends Activity {
             });
         }
         applyOrientation();
+        // Android hands out the same intent again when the app comes back from the list of recent ones.
+        if (state == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) want(getIntent());
         startWeb();
         root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (b > t) v.post(this::load); });
         if (Build.VERSION.SDK_INT >= 33)
@@ -315,7 +324,30 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         if (web != null && UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(i.getAction())) bridge.usbAttached();
+        if (want(i) && web != null) bridge.chatWanted();
     }
+
+    // ---- the chat of a tapped notification. The page asks for it, for it may still have to load. ----
+
+    /** name: what to look for, "" to only open the app. The data makes it one of its own for each chat. */
+    static PendingIntent toChat(Context c, String chat, String name, String text) {
+        Intent i = new Intent(c, MainActivity.class).setData(Uri.fromParts("chat", chat, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra("name", name).putExtra("text", text);
+        return PendingIntent.getActivity(c, 20, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private boolean want(Intent i) {
+        String name = i.getData() != null && "chat".equals(i.getData().getScheme()) ? i.getStringExtra("name") : null;
+        if (name == null || name.isEmpty()) return false;
+        String text = i.getStringExtra("text");
+        try { chat = new JSONObject().put("name", name).put("text", text == null ? "" : text).toString(); }
+        catch (JSONException e) { return false; }
+        chatAsked = SystemClock.elapsedRealtime();
+        return true;
+    }
+
+    String chat() { return SystemClock.elapsedRealtime() - chatAsked < 60000 ? chat : ""; }
+    void chatDone() { chat = ""; }
 
     /** Without it the app works the same, but Android hides what keeps it running. */
     void askNotifications(Granted g) {

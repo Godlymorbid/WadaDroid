@@ -39,13 +39,30 @@ check('a second one joins it', alerts().length === 1 && /are you there\?[\s\S]*b
 radio.post('Harbor: net starts at eight'); radio.post('Ben: I will be late');
 check('a channel has its own, a quiet one', await when(() => alerts().length === 2) && alerts().some(a => a.tag === 'c:Public' && a.kind === 'channels'), names());
 await sleep(6000); sh('shell', 'cmd statusbar expand-notifications'); await sleep(2500); shot('n-shade');   // once nothing pops up or moves any more
+const inChat = name => until(`(p => !!p && p[1] < 50)(wadamesh.findText('${name}'))`, 15000);
 const front = () => /topResumedActivity=.*app\.wadadroid\/\.MainActivity/.test(sh('shell', 'dumpsys activity activities | grep topResumedActivity'));
 let taps = 0;
 while (taps < 3 && !front()) { taps++; await press('bring the long antenna', 2); await sleep(2000); }
 check('a tap opens the app', front(), taps + ' tap(s)');
 check('which clears them all', await when(() => !alerts().length), names());
 await attach(); await running();
+check('and is in the chat', await inChat('Ana')); shot('n-chat');
 check('and has the messages', await until(`wadamesh.findInStorage('bring the long antenna').length && wadamesh.findInStorage('net starts at eight').length`, 15000));
+
+// His name is also in what he wrote on a channel, which is higher up in the list.
+await home(); await sleep(1500); radio.direct('Ben', 'see you at noon'); await sleep(2500); radio.post('Ben: I am on my way');
+check('two chats again', await when(() => alerts().length === 2), names());
+await sleep(6000); sh('shell', 'cmd statusbar expand-notifications'); await sleep(2500);
+taps = 0; while (taps < 3 && !front()) { taps++; await press('see you at noon', 2); await sleep(2000); }
+await attach(); await running(); check('from another chat to the right one', await inChat('Ben')); shot('n-chat2');
+
+// The app was swiped away: the page starts anew.
+await home(); await sleep(1500); sh('shell', 'am stack remove ' + sh('shell', 'am stack list').match(/taskId=(\d+): app\.wadadroid\/app\.wadadroid\.MainActivity/)[1]); await sleep(2500);
+radio.post('Harbor: who is on the hill?'); check('announced without the page', await when(() => alerts().length === 1), names());
+await sleep(6000); sh('shell', 'cmd statusbar expand-notifications'); await sleep(2500);
+taps = 0; while (taps < 3 && !front()) { taps++; await press('(?:Harbor: )?who is on the hill\\?', 2); await sleep(2000); }
+await attach(); await running(); check('and a fresh start ends in its chat', await inChat('Public')); shot('n-chat3');
+await sleep(1000); check('once', await js(`WadaNative.chat()===''`));
 
 sh('shell', 'input keyevent SLEEP'); await sleep(2000); radio.direct('Ben', 'with the screen off');
 check('also with the app in front but the screen off', await when(() => alerts().length === 1), names());

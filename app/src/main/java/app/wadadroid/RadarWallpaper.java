@@ -235,7 +235,7 @@ public class RadarWallpaper extends WallpaperService {
                 return;
             }
             if (look.get(Choice.COLOR) == RadarLook.PHONE) scene.look(look);   // Android's colors may be others by now
-            if (stale) load();
+            if (stale || look.fadeMs() > 0) load();   // the radio may have heard packets meanwhile
             frame();
         }
 
@@ -355,6 +355,7 @@ public class RadarWallpaper extends WallpaperService {
             }
             if (!moves) {
                 if (visible && mayName && hides()) main.postDelayed(watch, CHECK_MS);
+                if (visible && may && scene.next() > 0) main.postDelayed(frame, scene.next());
                 return;
             }
             if (look.is(Choice.SMOOTH)) Choreographer.getInstance().postFrameCallback(vsync);

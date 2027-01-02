@@ -101,6 +101,10 @@ class Bridge {
     @JavascriptInterface
     public String alerts() { return radio.alerts(); }
 
+    /** The chat of a notification that was tapped: {name, text}, or "". */
+    @JavascriptInterface
+    public String chat() { return activity.chat(); }
+
     @JavascriptInterface
     public void dropTile(String name) { if (LocalSite.isTileName(name)) activity.saved.drop("tiles/" + name); }
 
@@ -163,6 +167,7 @@ class Bridge {
                 case "serialWrite": radio.sendBytes(Base64.decode(arg, Base64.DEFAULT), r); break;
                 case "serialClose": radio.closedByPage(); r.ok(""); break;
                 case "leaving": radio.pageGone(this); break;
+                case "chatDone": activity.chatDone(); break;
                 case "keep": radio.setKeeps(arg.equals("on")); break;
                 case "alerts": radio.turnAlerts(); break;
                 case "widgets": WidgetPins.show(activity); break;
@@ -191,6 +196,7 @@ class Bridge {
     void keyboard(int height, long ms) { event("WadaBridge.keyboard(" + height + "," + ms + ")"); }
     void internet(boolean there) { event("WadaBridge.internet(" + there + ")"); }
     void usbAttached() { event("WadaBridge.serialAttached()"); }
+    void chatWanted() { event("WadaBridge.toChat()"); }
 
     private void event(String code) {
         main.post(() -> js("window.WadaBridge&&" + code));

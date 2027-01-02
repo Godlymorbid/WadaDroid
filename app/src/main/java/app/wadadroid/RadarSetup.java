@@ -152,6 +152,8 @@ public class RadarSetup extends Activity {
         head(R.string.wall_motion);
         pick(Choice.MOVE, R.string.wall_move, R.array.wall_moves, null, RadarLook.SWEEP, RadarLook.PULSE, RadarLook.PING, RadarLook.LIVE, RadarLook.STILL);
         note(R.string.wall_live_about, () -> look.live());
+        pick(Choice.FADE, R.string.wall_fade, R.array.wall_fades, () -> look.live());
+        note(R.string.wall_fade_about, () -> look.fadeMs() > 0);
         note(R.string.wall_show_about, () -> look.moves() && !look.live());
         pick(Choice.SPEED, R.string.wall_speed, R.array.wall_speeds, () -> look.moves() && !look.live());
         pick(Choice.LASTS, R.string.wall_lasts, R.array.wall_times, () -> look.moves() && !look.live());
@@ -393,6 +395,7 @@ public class RadarSetup extends Activity {
         final RadarScene scene;
         private final int screenW, screenH;
         private RadarLook look;
+        private Radar now;
         private boolean runs;
         private final Runnable next = this::invalidate;
         private long since = SystemClock.uptimeMillis(), heard;
@@ -416,7 +419,14 @@ public class RadarSetup extends Activity {
             invalidate();
         }
 
-        void radar(Radar r) { scene.radar(r); invalidate(); }
+        /** With the lines of the made-up packets, not the real ones. */
+        void radar(Radar r) {
+            r.lines.clear();
+            if (now != null) r.lines.putAll(now.lines);
+            now = r;
+            scene.radar(r);
+            invalidate();
+        }
 
         void runs(boolean on) { runs = on; invalidate(); }
 

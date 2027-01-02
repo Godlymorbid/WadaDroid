@@ -7,26 +7,53 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Messages taken from the radio while wadamesh was out of sight. The radio hands each one over only
  * once, so they are on the disk before the next is asked for, and stay until wadamesh has them.
- * One file per radio. No Android here, so src/test can run it.
+ * One file per radio, named after its key: a USB radio has another address each time it is plugged in, and the
+ * next one may get that address. No Android here, so src/test can run it.
  */
 final class Mail {
     private static final int MAX = 500, TIDY = 25;
 
     private final File dir;
     private final ArrayDeque<byte[]> waiting = new ArrayDeque<>();
+    private final Map<String, String> owners = new HashMap<>();   // Bluetooth addresses whose radio is known
+    private String link;
     private File file;
     private boolean broken;   // the file may end in half a message
     private int taken;   // still in the file, though wadamesh has them: it knows a message it already has
 
     Mail(File dir) { this.dir = dir; }
 
-    /** From here on the mail of this radio. */
-    void open(String radio) {
-        File f = new File(dir, radio.replaceAll("[^A-Za-z0-9]", "_") + ".mail");
+    /** There is a link, "ble " or "usb " and its address. Which radio it is, it says itself a moment later. */
+    void open(String link) {
+        this.link = link;
+        String owner = owners.get(link);
+        show(fileOf(owner != null ? owner : link));
+    }
+
+    /** The radio on this link has told its key. */
+    void belongsTo(String key) {
+        String owner = "key " + key;
+        File f = fileOf(owner), old = file;
+        if (link == null || f.equals(old)) return;
+        // What came before it said so, or was kept by a version that knew only the address.
+        List<byte[]> early = old.equals(fileOf(link)) ? new ArrayList<>(waiting) : new ArrayList<>();
+        show(f);
+        for (byte[] b : early) add(b);
+        if (!broken && old.equals(fileOf(link))) old.delete();
+        if (link.startsWith("ble ")) owners.put(link, owner);
+    }
+
+    private File fileOf(String radio) { return new File(dir, radio.replaceAll("[^A-Za-z0-9]", "_") + ".mail"); }
+
+    private void show(File f) {
         if (f.equals(file)) return;
         file = f;
         taken = 0;

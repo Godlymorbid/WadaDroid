@@ -141,6 +141,16 @@
     </string-array>
     <string name="wall_live_about">The packets in this preview are made up. The wallpaper moves only when your radio hears traffic: a line follows each packet from node to node to your radio. Where a node on the way is not known or has no position, the line has a gap. If none is known, only the middle lights up. Packets name repeaters only by the start of their keys, so now and then a line can show the wrong one. Needs a connected radio.</string>
     <string name="wall_show_about">This is only for show: the rings are not real traffic. For that, choose Activity.</string>
+    <string name="wall_fade">Lines fade after</string>
+    <string-array name="wall_fades">
+        <item>3 s</item>
+        <item>1 min</item>
+        <item>10 min</item>
+        <item>1 h</item>
+        <item>6 h</item>
+        <item>1 day</item>
+    </string-array>
+    <string name="wall_fade_about">Also shows what your radio heard while you were not looking.</string>
     <string name="wall_speed">Speed</string>
     <string-array name="wall_speeds">
         <item>Slow</item>

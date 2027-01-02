@@ -31,7 +31,8 @@ final class MeshData {
     private static final String CONSOLE = "4d455348434d";   // wadamesh's local console, shown as a contact
     private static final int MAX_NODES = 1000, MAX_MESSAGES = 200, MAX_TEXT = 400, MAX_POSTS = 20;
     private static final long DAY = 86400000L, HOUR = 3600000L, RAW_MS = 5000;
-    private static final int MAX_HOURS = 48, MAX_READINGS = 400;
+    private static final int MAX_HOURS = 48, MAX_READINGS = 400, MAX_LINES = 300;
+    static final String ME = "me";      // this radio, in a line
     private static final long READING_GAP = 1200000;
 
     static final class Node {
@@ -79,6 +80,8 @@ final class MeshData {
     /** Packets the radio heard, by hour since 1970. An hour that is missing: nobody listened. */
     final TreeMap<Long, Integer> traffic = new TreeMap<>();
     final List<long[]> battery = new ArrayList<>();            // {time, millivolts}, oldest first
+    /** Between which two nodes a packet went on its way to this radio, and when last. For a day. See {@link #line}. */
+    final Map<String, Long> lines = new HashMap<>();
 
     // ---- this connection only ----
     private Frame asked;             // the command that has no answer yet (wadamesh sends one at a time)
@@ -234,9 +237,12 @@ final class MeshData {
                 if (nodes.size() > MAX_NODES) prune(now);
                 return NODES;
             }
-            case 0x88:
+            case 0x88: {
                 traffic.merge(now / HOUR, 1, Integer::sum);
-                return TRAFFIC | raw(f, now);
+                int what = TRAFFIC | raw(f, now);
+                follow(now);
+                return what;
+            }
             case 0x8F: return nodes.remove(f.hex(1, 32)) == null ? 0 : NODES;
             default: return 0;
         }
@@ -281,7 +287,7 @@ final class MeshData {
     /**
      * The way the last raw packet took to this radio, as keys, from who wrote it to who sent it just now; "" for
      * one that is not known. A packet names its repeaters only by the start of their keys. Two that are known
-     * may look the same: then it is neither. Good enough to light up dots, not to keep.
+     * may look the same: then it is neither. Good enough for a picture, for nothing else.
      */
     String[] trail() {
         List<String> way = new ArrayList<>();
@@ -296,6 +302,23 @@ final class MeshData {
             way.add(one);
         }
         return way.toArray(new String[0]);
+    }
+
+    /** The line between two nodes, whichever way a packet went: the starts of their keys, or {@link #ME}. */
+    static String line(String a, String b) {
+        a = a.substring(0, Math.min(12, a.length()));
+        b = b.substring(0, Math.min(12, b.length()));
+        return a.compareTo(b) < 0 ? a + ">" + b : b + ">" + a;
+    }
+
+    private void follow(long now) {
+        String[] way = trail();
+        for (int i = 0; i < way.length; i++) {
+            String to = i + 1 < way.length ? way[i + 1] : ME;
+            if (!way[i].isEmpty() && !to.isEmpty() && !way[i].equals(to)) lines.put(line(way[i], to), now);
+        }
+        lines.values().removeIf(at -> now - at > DAY);
+        while (lines.size() > MAX_LINES) lines.remove(java.util.Collections.min(lines.entrySet(), Map.Entry.comparingByValue()).getKey());
     }
 
     /**
@@ -420,6 +443,26 @@ final class MeshData {
 
     String chatName(String chat) { return chat.startsWith("c:") ? chat.substring(2) : nameOf(chat.substring(2)); }
 
+    /**
+     * A chat's name if wadamesh's list can be searched for it. "" if it is also part of another name there, such as
+     * "Ben" and "Benthe": better no chat than the wrong one.
+     */
+    String searchName(String chat) {
+        String n = chatName(chat);
+        if (n.isEmpty() || name.contains(n)) return "";
+        for (Node x : nodes.values())
+            if (x.name.contains(n) && !(chat.startsWith("p:") && x.key.startsWith(chat.substring(2))) && talks(x)) return "";
+        for (String c : channels.values()) if (c.contains(n) && !chat.equals("c:" + c)) return "";
+        return n;
+    }
+
+    /** Can it have a chat? A repeater or a sensor only if it has written. */
+    private boolean talks(Node x) {
+        if (x.type == 1 || x.type == 3) return x.contact;
+        for (Message m : messages) if (!m.peer.isEmpty() && x.key.startsWith(m.peer)) return true;
+        return false;
+    }
+
     /** The last ones of a chat that came from others since then, oldest first. */
     List<Message> since(String chat, long from, int most) {
         List<Message> all = new ArrayList<>();
@@ -505,6 +548,9 @@ final class MeshData {
         c = new JSONObject();
         for (Map.Entry<Long, Integer> e : traffic.entrySet()) c.put(String.valueOf(e.getKey()), e.getValue());
         o.put("traffic", c);
+        c = new JSONObject();
+        for (Map.Entry<String, Long> e : lines.entrySet()) c.put(e.getKey(), e.getValue());
+        o.put("lines", c);
         a = new JSONArray();
         for (long[] r : battery) a.put(r[0]).put(r[1]);
         return o.put("battery", a);
@@ -577,6 +623,12 @@ final class MeshData {
             for (java.util.Iterator<String> it = c.keys(); it.hasNext(); ) {
                 String k = it.next();
                 d.traffic.put(Long.parseLong(k), c.getInt(k));
+            }
+        c = o.optJSONObject("lines");
+        if (c != null)
+            for (java.util.Iterator<String> it = c.keys(); it.hasNext(); ) {
+                String k = it.next();
+                d.lines.put(k, c.getLong(k));
             }
         a = o.optJSONArray("battery");
         for (int i = 0; a != null && i + 1 < a.length(); i += 2) d.battery.add(new long[]{a.getLong(i), a.getLong(i + 1)});

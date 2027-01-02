@@ -16,7 +16,9 @@ import android.text.TextUtils;
 import app.wadadroid.RadarLook.Choice;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Draws the radar wallpaper, for the wallpaper itself and for the preview in its settings. What does
@@ -44,6 +46,13 @@ final class RadarScene {
         float nameX, nameY;
     }
 
+    /** Where packets went, for as long as the user wants to see it. */
+    private static final class Line {
+        float x, y, toX, toY;
+        long at;       // by the phone's clock
+        float flash;   // a packet came by just now
+    }
+
     private final Context c;
     private float dp;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -59,6 +68,8 @@ final class RadarScene {
     private float light, x, y, reach;
     private Shader beam, wave, glow;
     private final List<Spot> spots = new ArrayList<>();
+    private final Map<String, Line> lines = new HashMap<>();
+    private boolean fades;             // the last picture had some
     private final String[] far = new String[3];
 
     RadarScene(Context c) { this.c = c; }
@@ -100,6 +111,9 @@ final class RadarScene {
         heard.removeIf(k -> now - k.at >= k.ms);
         return !heard.isEmpty();
     }
+
+    /** When the next picture is due if nothing moves, in ms. 0: never. */
+    long next() { return fades ? RadarLook.stepMs(look.fadeMs()) : 0; }
 
     /** Any of the nodes in the picture, for the preview. */
     String some(int n) { return spots.isEmpty() ? "" : spots.get(n % spots.size()).key; }
@@ -163,7 +177,29 @@ final class RadarScene {
             spots.add(s);
         }
         for (Packet one : heard) one.ms = lasts(one);
+        lines.clear();
+        if (look.fadeMs() > 0) for (Map.Entry<String, Long> e : radar.lines.entrySet()) place(e.getKey(), e.getValue());
         write();
+    }
+
+    /** null: one of its ends is not in the picture. */
+    private Line place(String key, long at) {
+        Line l = new Line();
+        String[] ends = key.split(">");
+        for (int i = 0; i < 2; i++) {
+            float ex = 0, ey = 0;
+            if (!ends[i].equals(MeshData.ME)) {
+                Spot s = null;
+                for (Spot one : spots) if (one.key.startsWith(ends[i])) { s = one; break; }
+                if (s == null) return null;
+                ex = s.x;
+                ey = s.y;
+            } else if (!radar.here) return null;
+            if (i == 0) { l.x = ex; l.y = ey; } else { l.toX = ex; l.toY = ey; }
+        }
+        l.at = at;
+        lines.put(key, l);
+        return l;
     }
 
     private static float sat(int color) { float[] f = new float[3]; Color.colorToHSV(color, f); return f[1]; }
@@ -244,6 +280,8 @@ final class RadarScene {
             text.setColor(lit(main, 0.75f));
             for (int k = 0; k < 3; k++) g.drawText(far[k], 4 * dp, -reach * (k + 1) / 3 + farSize * 1.15f, text);
         }
+        fades = false;
+        if (look.fadeMs() > 0) lines(g, now);
         for (int i = spots.size() - 1; i >= 0; i--) {
             Spot s = spots.get(i);
             float age = strength == 0 ? STILL : RadarLook.since(move, turn, s.bearing, s.radius);
@@ -277,6 +315,39 @@ final class RadarScene {
         g.restore();
     }
 
+    private void lines(Canvas g, long now) {
+        long clock = System.currentTimeMillis();
+        for (Line l : lines.values()) l.flash = 0;
+        for (Packet k : heard) came(k, now - k.at, clock);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2 * dp);
+        for (Line l : lines.values()) {
+            float left = RadarLook.left(clock - l.at, look.fadeMs());
+            fades |= left > 0;
+            float a = Math.max(l.flash, 0.6f * left);
+            if (a <= 0) continue;
+            p.setColor(lit(main, a));
+            g.drawLine(l.x, l.y, l.toX, l.toY, p);
+        }
+    }
+
+    /** What this packet has behind it stays. As in {@link #packet}, which draws what is still on its way. */
+    private void came(Packet k, long ms, long clock) {
+        int n = k.trail.length;
+        for (int i = 1; i <= n && ms >= i * k.step; i++) {
+            Spot from = spot(k.trail[i - 1]), to = i < n ? spot(k.trail[i]) : null;
+            if (from == null || i < n && to == null || from == to) continue;
+            long since = ms - i * k.step;
+            String key = MeshData.line(from.key, to == null ? MeshData.ME : to.key);
+            Line l = lines.get(key);
+            if (l == null) l = place(key, 0);
+            if (l == null) continue;
+            l.at = Math.max(l.at, clock - since);
+            l.flash = Math.max(l.flash, 0.9f * (1 - Math.min(1, since / (float) Math.max(1, k.ms - i * k.step))));
+            radar.lines.put(key, l.at);
+        }
+    }
+
     private static float bright(float age) { return (1 - age) * (1 - age); }
 
     private Spot spot(String key) {
@@ -305,7 +376,7 @@ final class RadarScene {
 
     /** ms: since it set out. It takes step ms to get there, and then fades for the time that is left. */
     private void line(Canvas g, Spot from, float x, float y, long ms, int step, long left) {
-        if (ms <= 0) return;
+        if (ms <= 0 || ms >= step && look.fadeMs() > 0) return;
         float way = Math.min(1, ms / (float) step), gone = Math.max(0, Math.min(1, (ms - step) / (float) left));
         float ex = from.x + (x - from.x) * way, ey = from.y + (y - from.y) * way;
         p.setStyle(Paint.Style.STROKE);

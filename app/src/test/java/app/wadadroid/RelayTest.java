@@ -21,6 +21,7 @@ public class RelayTest implements Relay.Out {
     private Mail mail;
     private long now = 1000000;
     private boolean deaf;              // it does not answer
+    private byte[] self = {5};
     private final List<Integer> asked = new ArrayList<>();      // commands that reached the radio
     private final ArrayDeque<byte[]> waiting = new ArrayDeque<>();
     private final ArrayDeque<byte[]> answers = new ArrayDeque<>();
@@ -43,7 +44,7 @@ public class RelayTest implements Relay.Out {
         r.ok("");
         if (deaf) return;
         switch (f[0]) {
-            case 1: answers.add(new byte[]{5}); break;
+            case 1: answers.add(self); break;
             case 10: answers.add(waiting.isEmpty() ? new byte[]{10} : waiting.remove()); break;
             case 20: answers.add(new byte[]{12, 0, 15}); break;
             case 22: answers.add(new byte[]{13}); break;
@@ -100,6 +101,59 @@ public class RelayTest implements Relay.Out {
         pageSends(10); settle();
         assertEquals("[131, 17:1, 17:2, 10]", page.toString());
         assertEquals("[10]", asked.toString());
+    }
+
+    private static byte[] selfOf(int key) {
+        byte[] f = new byte[60];
+        f[0] = 5;
+        for (int i = 4; i < 36; i++) f[i] = (byte) key;
+        return f;
+    }
+    /** Plugged in, or in range, while nobody looks. */
+    private void link(String address, int key) {
+        relay.lost();
+        self = selfOf(key);
+        mail.open(address);
+        relay.up(false); settle();
+    }
+
+    @Test public void aRadioFindsItsMailAtAnotherUsbAddress() {
+        link("usb 1", 1);
+        message(1); message(2); settle();
+        link("usb 2", 1);
+        assertEquals(2, mail.size());
+        link("usb 1", 2);                             // another radio at the old address
+        assertEquals(0, mail.size());
+        message(3); settle();
+        link("ble A", 1);                             // and the first one without its cable
+        assertEquals(2, mail.size());
+        assertEquals(1, mail.peek()[1]);
+        link("usb 1", 2);
+        assertEquals(1, mail.size());
+        assertEquals(3, mail.peek()[1]);
+    }
+
+    @Test public void mailKeptUnderAnAddressMovesToItsRadio() {
+        mail.add(new byte[]{17, 7});                  // 0.7.0 had only "ble A"
+        link("ble A", 1);
+        assertEquals(1, mail.size());
+        mail = new Mail(dir.getRoot());
+        mail.open("ble A");
+        assertEquals(0, mail.size());
+        mail.belongsTo("010101010101010101010101");
+        assertEquals(1, mail.size());
+        assertEquals(1, dir.getRoot().list().length);
+    }
+
+    @Test public void aBluetoothRadioKeepsItsMailboxWhileItComesAndGoes() {
+        link("ble A", 1);
+        message(1); message(2); settle();
+        relay.lost();
+        mail.open("ble A");                           // it has not said yet who it is
+        assertEquals(2, mail.size());
+        mail.take();
+        link("ble A", 1);
+        assertEquals(1, mail.size());                 // what the page has is not handed out again
     }
 
     @Test public void oneCommandAtATime() {

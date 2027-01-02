@@ -2,7 +2,9 @@
 package app.wadadroid;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Where the nodes are, seen from the radio: distance and direction, nearest first. No Android here. */
 final class Radar {
@@ -18,6 +20,7 @@ final class Radar {
     }
 
     final List<Dot> dots = new ArrayList<>();
+    final Map<String, Long> lines = new HashMap<>();   // as in MeshData
     int nodes;                // all of them
     int unplaced;             // of which without a position: counted, never drawn at an invented place
     int far;                  // of the dots, how many lie beyond the outer ring
@@ -62,6 +65,7 @@ final class Radar {
             r.dots.add(p);
         }
         r.measure();
+        r.lines.putAll(d.lines);
         return r;
     }
 

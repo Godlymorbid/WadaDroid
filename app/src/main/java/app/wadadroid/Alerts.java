@@ -95,7 +95,7 @@ final class Alerts {
                 .setContentTitle(title).setContentText(last.text).setStyle(style(c, d, all, direct ? null : title))
                 .setWhen(MeshData.shownTime(last.at, last.sent)).setShowWhen(true).setAutoCancel(true)
                 .setGroup("messages").setCategory(Notification.CATEGORY_MESSAGE).setVisibility(Notification.VISIBILITY_PRIVATE)   // a locked phone shows it as the user set Android to
-                .setContentIntent(WidgetKit.openApp(c, 20)).addExtras(more).build();
+                .setContentIntent(MainActivity.toChat(c, chat, d.searchName(chat), last.text)).addExtras(more).build();
         try { manager(c).notify(chat, ID, n); } catch (RuntimeException e) { Log.w(MainActivity.TAG, "alert", e); }
         Log.i(MainActivity.TAG, "alert: " + (direct ? "direct" : "group") + ", " + all.size());   // no names, no text
     }

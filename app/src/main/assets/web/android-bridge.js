@@ -146,6 +146,7 @@
     },
     linkProblem: function (p) { if (!p) unwanted = ''; problem(p); },   // null: over
     serialAttached: function () { serial.dispatchEvent(new Event('connect')); },
+    toChat: function () { toChat(); },
     back: function () { wake(); goBack(); },
     internet: function (there) { setInternet(there); },
     keyboard: function (height, ms) { wake(); keyboardIs(height, ms); },   // in CSS pixels; Android 11+
@@ -646,6 +647,74 @@
       if (wadamesh.stats.presentedPx - before < 0.03 * size[0] * size[1]) N.call(0, 'idleBack', '');
     }, 350);
   }
+
+  // ---- the chat of a tapped notification. wadamesh cannot be told to open one, so this goes there as a finger
+  // would: back to the start, the Chats tab, the row with the name. Its search also finds parts of a text and
+  // what lies below a page, so only a row's first line counts. A touch, or something half written, ends it. ---
+  var chatRun = 0;
+  function toChat() {
+    var want = N.chat();
+    if (!want) return;
+    want = JSON.parse(want);
+    var ROW = 56, NAME = 83, TEXT = 111, TOP = 50;   // wadamesh's list: the height of a row, its two lines; above it the title
+    var mine = ++chatRun, end = Date.now() + 30000, tries = 0, m = null;
+    function stop() {
+      if (mine !== chatRun) return;
+      chatRun++;
+      window.removeEventListener('pointerdown', touched, true);
+      N.call(0, 'chatDone', '');
+    }
+    function touched(e) { if (e.isTrusted) stop(); }
+    window.addEventListener('pointerdown', touched, true);
+    function then(ms, f) {
+      setTimeout(function () {
+        if (mine !== chatRun) { window.removeEventListener('pointerdown', touched, true); return; }
+        if (Date.now() > end) stop(); else f();
+      }, ms);
+    }
+    function onLine(p, first) { var off = (p[1] - first + ROW) % ROW; return p[1] > TOP && p[1] < wadamesh.size()[1] - 60 && (off < 3 || off > ROW - 3); }
+    function row() {
+      var p = wadamesh.findText(want.name), part = want.text.split('\n')[0].slice(0, 14);
+      if (!p || onLine(p, NAME)) return p;
+      p = part.length > 7 && wadamesh.findText(part);   // the name was in what somebody wrote: then by the message
+      return p && onLine(p, TEXT) ? [p[0], p[1] - TEXT + NAME] : null;
+    }
+    function isOpen() { var p = wadamesh.findText(want.name); return !!p && p[1] < TOP; }
+    function drawn() { return wadamesh.stats.presentedPx / (wadamesh.size()[0] * wadamesh.size()[1]); }
+    function tap(x, y) {
+      wake();
+      m._wadaWebPointer(1, x, y);
+      setTimeout(function () { m._wadaWebPointer(0, x, y); wake(); }, 90);
+    }
+    function begin() {
+      if (document.body.classList.contains('wd-start')) { stop(); return; }
+      if (document.hidden || !window.wadamesh || !wadamesh.running()) { then(200, begin); return; }
+      m = wadamesh._m();
+      if (isOpen() || wadamesh.editText() || document.getElementById('connect-dlg').open) stop(); else up(6);
+    }
+    function up(left) {
+      var before = drawn();
+      wake();
+      m._wadaWebKey(0x1B);
+      then(350, function () { if (left > 1 && drawn() - before > 0.03) up(left - 1); else list(); });
+    }
+    function list() {
+      tap(wadamesh.size()[0] / 10, wadamesh.size()[1] - 22);
+      then(500, function () { look(5); });
+    }
+    function look(left) {
+      var p = row();
+      if (p) {
+        var before = drawn();
+        tap(p[0], p[1]);
+        then(800, function () { if (isOpen() || drawn() - before > 0.3) stop(); else look(left); });
+      } else if (left) then(300, function () { look(left - 1); });
+      else if (++tries < 6) up(6);   // still starting, or the message is not there yet
+      else stop();
+    }
+    begin();
+  }
+  toChat();
 
   // ---- the bar and its menu --------------------------------------------------------------
   (function () {
