@@ -656,10 +656,20 @@
     var keep = document.getElementById('wd-keep'), keeps = keep.querySelector('span');
     function showKeep() {
       keep.hidden = !N.hasBle() && !N.hasUsb();
-      keeps.textContent = N.keeps() === 'on' ? 'On: widgets and wallpaper stay up to date, with a quiet notification'
-        : 'Off: widgets and wallpaper are updated only while the app is open';
+      keeps.textContent = N.keeps() === 'on' ? 'On: messages, widgets and wallpaper stay up to date, with a quiet notification'
+        : 'Off: messages, widgets and wallpaper are updated only while the app is open';
     }
-    document.getElementById('btn-more').addEventListener('click', function () { showTurn(); showKeep(); });
+    var alerts = document.getElementById('wd-alerts'), says = alerts.querySelector('span');
+    function showAlerts() {
+      alerts.hidden = !N.hasBle() && !N.hasUsb();
+      says.textContent = {
+        on: 'On: also while the app is closed, over Bluetooth or USB',
+        blocked: 'Android does not allow them. Tap to change that',
+        alone: 'None, because "Stay connected" is off. Tap to turn both on'
+      }[N.alerts()] || 'Off: new messages show only in the app';
+    }
+    document.getElementById('btn-more').addEventListener('click', function () { showTurn(); showAlerts(); showKeep(); });
+    item('wd-alerts', 'alerts');
     item('wd-keep', 'keep', function () { return N.keeps() === 'on' ? 'off' : 'on'; });
     item('wd-rotate', 'rotate', function () { return N.rotates() === 'on' ? 'off' : 'on'; });
     showTurn();

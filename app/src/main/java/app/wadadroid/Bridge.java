@@ -97,6 +97,10 @@ class Bridge {
     @JavascriptInterface
     public String keeps() { return radio.keepsNow() ? "on" : "off"; }
 
+    /** Notifications for new messages: see {@link Radio#alerts}. */
+    @JavascriptInterface
+    public String alerts() { return radio.alerts(); }
+
     @JavascriptInterface
     public void dropTile(String name) { if (LocalSite.isTileName(name)) activity.saved.drop("tiles/" + name); }
 
@@ -159,6 +163,7 @@ class Bridge {
                 case "serialWrite": radio.sendBytes(Base64.decode(arg, Base64.DEFAULT), r); break;
                 case "serialClose": radio.closedByPage(); r.ok(""); break;
                 case "keep": radio.setKeeps(arg.equals("on")); break;
+                case "alerts": radio.turnAlerts(); break;
                 case "widgets": WidgetPins.show(activity); break;
                 case "wallpaper": activity.startActivity(new Intent(activity, RadarSetup.class)); break;
                 case "idleBack": activity.nothingToGoBackTo(); break;

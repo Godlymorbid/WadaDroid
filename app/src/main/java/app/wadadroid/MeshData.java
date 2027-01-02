@@ -95,6 +95,8 @@ final class MeshData {
     private String spoke = "";       // whom the last raw packet is from: a key, or "" if it does not say
     private String[] path = {};      // and the repeaters that sent it on, in order: the starts of their keys
 
+    Message fresh;                   // the message that the last frame brought, if it was not known yet
+
     /** A command to the radio. Only remembered: most count once the radio has said OK. */
     void out(byte[] frame) {
         if (frame.length == 0) return;
@@ -107,6 +109,7 @@ final class MeshData {
         if (frame.length == 0) return 0;
         Frame f = new Frame(frame);
         lastData = now;
+        fresh = null;
         spoke = "";
         path = new String[0];
         if (traffic.putIfAbsent(now / HOUR, 0) == null) while (traffic.size() > MAX_HOURS) traffic.pollFirstEntry();
@@ -400,6 +403,7 @@ final class MeshData {
         // A radio may hand over its history again on every connection.
         for (Message old : messages) if (old.id().equals(m.id())) return 0;
         messages.add(m);
+        fresh = m;
         while (messages.size() > MAX_MESSAGES) messages.remove(0);
         return MESSAGES;
     }
@@ -415,6 +419,13 @@ final class MeshData {
     String chatOf(Message m) { return m.channel >= 0 ? "c:" + where(m) : "p:" + (m.room.isEmpty() ? m.peer : m.room); }
 
     String chatName(String chat) { return chat.startsWith("c:") ? chat.substring(2) : nameOf(chat.substring(2)); }
+
+    /** The last ones of a chat that came from others since then, oldest first. */
+    List<Message> since(String chat, long from, int most) {
+        List<Message> all = new ArrayList<>();
+        for (Message m : messages) if (!m.mine && m.at >= from && chatOf(m).equals(chat)) all.add(m);
+        return new ArrayList<>(all.subList(Math.max(0, all.size() - most), all.size()));
+    }
 
     String where(Message m) { return m.title.isEmpty() ? channelTitle(m.channel) : m.title; }
 

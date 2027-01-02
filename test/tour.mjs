@@ -24,7 +24,10 @@ await restart();
 await running();
 must('reconnects after the app is closed', await connected('Wi-Fi'), await mode());
 check('messages are still there', await js(`wadamesh.findInStorage('hello from the mock').length`));
-check('opens Chats', await tapText('Chats') || await tapText('Chat'));
+// wadamesh can miss a tap in the moment it draws its home page anew for a message that arrives.
+let opened = false;
+for (let i = 0; i < 3 && !opened; i++) { await tapText('Chats'); await sleep(1500); opened = !await js(`!!wadamesh.findText('Terminal')`); }
+check('opens Chats', opened);
 await sleep(1200); shot('4-chats');
 check('opens a chat', await tapText('Alice'));
 await sleep(1200); shot('5-chat');

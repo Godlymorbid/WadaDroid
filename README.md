@@ -17,10 +17,7 @@ or paste `https://github.com/Godlymorbid/WadaDroid` into its **Add App** screen.
 **Unofficial.** WadaDroid is a community app. It is not made or endorsed by the wadamesh or
 MeshCore projects.
 
-> **Early version (0.5.0).** Wi-Fi was tested end to end against wadamesh's mock node, and staying
-> connected in the background against a radio in software, both in an emulator. Bluetooth has connected to a
-> real radio, but its background use and USB have **hardly been tried on real hardware yet**.
-> Please report what works and what doesn't.
+> **Beta (0.6.0).** Found a problem? Please [open an issue](https://github.com/Godlymorbid/WadaDroid/issues).
 
 <img src="docs/chat.png" width="260" alt="A chat in WadaDroid"> <img src="docs/store.png" width="260" alt="A tool in the Store"> <img src="docs/widgets.png" width="260" alt="The widgets on a home screen"> <img src="docs/wallpaper.png" width="260" alt="The radar live wallpaper">
 
@@ -50,7 +47,10 @@ MeshCore projects.
     node to node to your radio. Packets name their repeaters only by the first byte or so of their keys, so a repeater that
     is not known, has no position or looks the same as another one leaves a gap, and now and then it can be the wrong one
   - **Sweep**, **Pulse** and **Blips** are only for show
-- **Stays connected for your widgets**: while you use one that shows your mesh, or the radar wallpaper, the app keeps the Bluetooth or USB link when you leave it,
+- **Message notifications**: turn them on with **⋯ > Message notifications**. They come while the app is closed, over Bluetooth or
+  USB. Direct messages make a sound, and channels and rooms are quiet; change either in Android's settings for WadaDroid. Opening
+  the app clears them
+- **Stays connected for your messages and widgets**: while message notifications are on, or you use a widget that shows your mesh or the radar wallpaper, the app keeps the Bluetooth or USB link when you leave it,
   connects again when the radio is back in range, and keeps messages until you open the app. Android shows a quiet notification for
   this, with a Stop button. Turn it on or off with **⋯ > Stay connected**
 
@@ -70,7 +70,7 @@ it is using the radio.
 ## Limits
 
 - **RF Monitor, Airtime and Wardrive** are not available: they need direct access to the radio chip.
-- There are no notifications for messages.
+- **Over Wi-Fi there are no message notifications** once the app is closed, and a notification opens the app, not the chat.
 - With standard MeshCore firmware, waiting messages go to whichever app syncs first.
 - Widgets show what the radio last heard while it was connected, with the time. **Over Wi-Fi they are updated only while
   the app is open**: it lets go of the radio about 15 seconds after you leave it.
@@ -153,13 +153,14 @@ node test/touch.mjs path/to/adb
 node test/offline.mjs path/to/adb
 node test/widgets.mjs path/to/adb
 node test/radio.mjs path/to/adb
+node test/alerts.mjs path/to/adb
 node test/looks.mjs path/to/adb [screenshot folder]
 node test/wallpaper.mjs path/to/adb
 node test/activity.mjs path/to/adb
 node test/name.mjs path/to/adb
 ```
 
-`radio`, `looks`, `wallpaper` and `activity` bring their own radio (`test/softradio.mjs`) and need no mock node, and `name` needs none either. Several tests empty the emulator's home screen.
+`radio`, `alerts`, `looks`, `wallpaper` and `activity` bring their own radio (`test/softradio.mjs`) and need no mock node, and `name` needs none either. Several tests empty the emulator's home screen.
 
 `gradle testDebugUnitTest` runs the rest, without a phone.
 

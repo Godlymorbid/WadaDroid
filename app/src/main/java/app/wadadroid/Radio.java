@@ -86,17 +86,32 @@ final class Radio implements Relay.Out {
 
     // ---- staying connected ----
 
-    /** "on", "off", or "auto": as long as there is a widget that shows the radio or its mesh. */
+    /** "on", "off", or "auto": as long as there is a widget that shows the radio or its mesh, or messages are announced. */
     String keeps() { return prefs.getString(KEEP, "auto"); }
 
     boolean keepsNow() {
         String k = keeps();
-        return k.equals("on") || k.equals("auto") && WidgetKit.anyOfRadio(c);
+        return k.equals("on") || k.equals("auto") && (Alerts.on(c) && Alerts.allowed(c) || WidgetKit.anyOfRadio(c));
     }
 
     void setKeeps(boolean on) {
         prefs.edit().putString(KEEP, on ? "on" : "off").apply();
         hold();
+    }
+
+    /** "on"; "off"; "blocked": Android does not let the app notify; or "alone": the user does not want it to stay connected. */
+    String alerts() { return !Alerts.on(c) ? "off" : !Alerts.allowed(c) ? "blocked" : keepsNow() ? "on" : "alone"; }
+
+    /** In the menu: off if they work, else whatever it takes to make them work. */
+    void turnAlerts() {
+        String now = alerts();
+        if (now.equals("blocked")) { if (screen != null) screen.openNotificationSettings(); return; }
+        Alerts.set(c, !now.equals("on"));
+        if (now.equals("on")) { hold(); return; }
+        if (keeps().equals("off")) prefs.edit().remove(KEEP).apply();
+        prefs.edit().putBoolean(ASKED, true).apply();   // once is enough
+        if (Alerts.allowed(c) || screen == null) hold();
+        else screen.askNotifications(ok -> { hold(); if (!ok) screen.cannotNotify(); });
     }
 
     private String wantedId() { return prefs.getInt(KIND, NONE) == MeshStore.BLE ? prefs.getString(ID, "") : ""; }
@@ -115,7 +130,7 @@ final class Radio implements Relay.Out {
             starting = RadioService.start(c);
             if (starting && visible && screen != null && !prefs.getBoolean(ASKED, false)) {
                 prefs.edit().putBoolean(ASKED, true).apply();
-                screen.askNotifications();
+                screen.askNotifications(ok -> { });
             }
         } else if (!should && service != null) {
             say("no longer kept");

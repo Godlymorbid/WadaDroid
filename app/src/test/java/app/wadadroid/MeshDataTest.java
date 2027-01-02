@@ -319,6 +319,31 @@ public class MeshDataTest {
         assertTrue(d.nodes.containsKey(le32(2999) + "01" + zeros(27)));
     }
 
+    @Test public void saysWhichMessageIsNew() {
+        in("1114000001420001a5186a426f623a206869");
+        assertEquals("hi", d.fresh.text);
+        in("1114000001420001a5186a426f623a206869");   // the same one again
+        assertNull(d.fresh);
+        in("101c00003bc51062973c020000a5186a" + utf8("hello"));
+        assertEquals("hello", d.fresh.text);
+        in("80" + REPEATER_KEY);                       // something else
+        assertNull(d.fresh);
+    }
+
+    @Test public void findsTheNewOnesOfAChat() {
+        in("1114000001420001a5186a426f623a206869", NOW);
+        in("1114000001420002a5186a426f623a206869", NOW + 1000);
+        in("101c00003bc51062973c020000a5186a" + utf8("hello"), NOW + 1500);
+        in("1114000001420003a5186a426f623a206869", NOW + 2000);
+        String chat = d.chatOf(d.messages.get(0));
+        assertEquals(3, d.since(chat, NOW, 8).size());
+        assertEquals(NOW + 1000, d.since(chat, NOW + 1, 8).get(0).at);
+        assertEquals(NOW + 2000, d.since(chat, NOW, 1).get(0).at);   // the last ones
+        d.messages.get(3).mine = true;
+        assertEquals(2, d.since(chat, NOW, 8).size());
+        assertTrue(d.since("c:nothing", NOW, 8).isEmpty());
+    }
+
     @Test public void theSameMessageTwiceIsOneMessage() {
         in("1114000001420000a5186a426f623a206869");
         assertEquals(0, in("11ec000001430000a5186a426f623a206869"));   // another path and signal

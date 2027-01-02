@@ -177,13 +177,18 @@
     <string name="wall_none">This phone has no live wallpapers</string>
 
     <string name="r_channel">Radio connection</string>
-    <string name="r_channel_about">Shown while WadaDroid stays connected for your widgets or radar wallpaper</string>
+    <string name="r_channel_about">Shown while WadaDroid stays connected for your messages, widgets or radar wallpaper</string>
     <string name="r_radio">your radio</string>
     <string name="r_connected">Connected to %1$s</string>
     <string name="r_waiting">Waiting for %1$s</string>
     <string name="r_bluetooth_off">Bluetooth is off</string>
     <string name="r_needs_you">Open WadaDroid to reach %1$s</string>
     <string name="r_why">Keeps your widgets and radar wallpaper up to date</string>
+    <string name="r_why_alerts">Tells you of new messages and keeps your widgets up to date</string>
+    <string name="a_direct">Direct messages</string>
+    <string name="a_group">Channels and rooms</string>
+    <string name="a_group_about">Quiet, because a busy channel would sound all day. You can change that here.</string>
+    <string name="a_blocked">Android does not let WadaDroid show notifications. Tap \"Message notifications\" again to change that.</string>
     <string name="r_stop">Stop</string>
     <string name="w_as_of">as of %1$s</string>
     <string name="w_connected">Connected, %1$s</string>

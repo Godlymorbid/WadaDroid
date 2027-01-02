@@ -27,6 +27,7 @@ final class MeshStore {
     private static final int NONE = -1, EVERYTHING = -1;
     private static final long GAP = 30000, GAP_UNSEEN = 300000;   // between two updates; without any widget, with the screen off, or only traffic
     private static final long SOON = 3000;    // contacts and waiting messages come in a burst
+    private static final int ALERT_MS = 1000; // several waiting messages make one sound
     private static final int MAX_EARLY = 64;
     private static final String RADIO = "radio";   // the file of the radio that the widgets show
 
@@ -47,6 +48,7 @@ final class MeshStore {
     private boolean unsaved;
     private long due;                                       // when the next update is planned; 0 = none
     private final Runnable later = () -> guarded(this::show);
+    private final Runnable alert = () -> guarded(() -> Alerts.show(MeshStore.this.c, latest()));
 
     static synchronized MeshStore get(Context c) {
         if (one == null) one = new MeshStore(c.getApplicationContext());
@@ -100,6 +102,7 @@ final class MeshStore {
                 d.weather.clear();
                 if (d.key.isEmpty() || !write(name, d)) files.drop(name);
             }
+            Alerts.clear(c);
             if (data != null) { data.messages.clear(); data.weather.clear(); unsaved = true; }
             changed = EVERYTHING;
             show();
@@ -180,8 +183,12 @@ final class MeshStore {
         changed |= data.in(b, System.currentTimeMillis());
         unsaved = true;
         if (b.length > 0 && (b[0] & 0xff) == 0x88 && RadarWallpaper.listens()) RadarWallpaper.heard(data.trail());
+        if (data.fresh != null && Alerts.got(c, data.fresh)) {
+            work.removeCallbacks(alert);
+            work.postDelayed(alert, ALERT_MS);
+        }
         if (changed == 0) return;
-        boolean seen = WidgetKit.any(c) || (changed & MeshData.NODES) != 0 && RadarWallpaper.isRunning(), now = seen && (changed & (MeshData.MESSAGES | MeshData.WEATHER)) != 0;   // these are rare
+        boolean seen = WidgetKit.any(c) || (changed & MeshData.MESSAGES) != 0 && Alerts.on(c) || (changed & MeshData.NODES) != 0 && RadarWallpaper.isRunning(), now = seen && (changed & (MeshData.MESSAGES | MeshData.WEATHER)) != 0;   // these are rare
         long t = SystemClock.elapsedRealtime(), at = Math.max(t + SOON, now || shown == 0 ? 0 : shown + (seen && !dark && changed != MeshData.TRAFFIC ? GAP : GAP_UNSEEN));
         if (due != 0 && due <= at) return;
         due = at;

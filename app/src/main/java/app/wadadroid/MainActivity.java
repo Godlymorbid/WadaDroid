@@ -16,6 +16,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Log;
 import android.util.SparseArray;
 import android.view.View;
@@ -317,8 +318,15 @@ public class MainActivity extends Activity {
     }
 
     /** Without it the app works the same, but Android hides what keeps it running. */
-    void askNotifications() {
-        if (Build.VERSION.SDK_INT >= 33) ask(new String[]{Manifest.permission.POST_NOTIFICATIONS}, ok -> { });
+    void askNotifications(Granted g) {
+        if (Build.VERSION.SDK_INT >= 33) ask(new String[]{Manifest.permission.POST_NOTIFICATIONS}, g); else g.done(Alerts.allowed(this));
+    }
+
+    void cannotNotify() { Toast.makeText(this, R.string.a_blocked, Toast.LENGTH_LONG).show(); }
+
+    void openNotificationSettings() {
+        try { startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); }
+        catch (ActivityNotFoundException e) { cannotNotify(); }
     }
 
     private void restart() {
@@ -335,6 +343,7 @@ public class MainActivity extends Activity {
         root.removeCallbacks(sleep);
         if (restartWeb) restart(); else if (web != null) web.resumeTimers();
         MapWidget.online(site);
+        Alerts.inSight(this, true);
         Radio.get(this).visible(true);
         MeshStore.get(this).flush();
     }
@@ -349,6 +358,7 @@ public class MainActivity extends Activity {
     protected void onStop() {
         started = false;
         MapWidget.online(null);
+        Alerts.inSight(this, false);
         Radio.get(this).visible(false);
         Here.note(this);
         MeshStore.get(this).flush();   // the home screen is about to show

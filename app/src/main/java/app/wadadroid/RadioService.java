@@ -99,8 +99,8 @@ public class RadioService extends Service {
         PendingIntent stop = PendingIntent.getService(this, 0, new Intent(this, RadioService.class).setAction(STOP),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_radio).setColor(0xFF19D6C2)
-                .setContentTitle(said).setContentText(getString(R.string.r_why)).setContentIntent(open)
-                .setOngoing(true).setShowWhen(false).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_SERVICE)
+                .setContentTitle(said).setContentText(getString(Alerts.on(this) ? R.string.r_why_alerts : R.string.r_why)).setContentIntent(open)
+                .setOngoing(true).setShowWhen(false).setOnlyAlertOnce(true).setGroup(CHANNEL).setCategory(Notification.CATEGORY_SERVICE)
                 .addAction(new Notification.Action.Builder(null, getString(R.string.r_stop), stop).build()).build();
     }
 
