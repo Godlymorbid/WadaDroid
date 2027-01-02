@@ -24,9 +24,20 @@ import java.util.List;
  */
 final class RadarScene {
     private static final float ECHO = 0.15f, STILL = 0.4f;   // in turns since the beam passed
+    private static final float EDGE = 0.95f;                  // where the beam is brightest: not at 1, where the gradient starts over and shows a seam
     private static final int FEW = 5, MANY = 40;             // names
+    private static final int RING_MS = 1800, LINE_MS = 3000, STEP_MS = 300, PACKETS = 8;
+
+    /** A packet the radio heard, and the way it took. */
+    private static final class Packet {
+        String[] trail;   // keys; "": not known
+        long at;
+        int step;         // ms from one to the next
+        long ms;          // until nothing of it is left to draw
+    }
 
     private static final class Spot {
+        String key;
         float x, y, bearing, radius;   // radius: 0 to 1
         boolean fresh;
         String name;                   // null: none, or no room for it
@@ -40,6 +51,7 @@ final class RadarScene {
     private float nameSize, farSize;
     private RadarLook look = RadarLook.of(java.util.Collections.emptyMap());
     private Radar radar = new Radar();
+    private final List<Packet> heard = new ArrayList<>();
     private int w, h;
     private boolean old = true;        // something changed since it was worked out
 
@@ -51,9 +63,46 @@ final class RadarScene {
 
     RadarScene(Context c) { this.c = c; }
 
-    void look(RadarLook l) { look = l; old = true; }
+    void look(RadarLook l) { look = l; old = true; if (!l.live()) quiet(); }
     void radar(Radar r) { radar = r; old = true; }
     void size(int w, int h) { if (this.w != w || this.h != h) { this.w = w; this.h = h; old = true; } }
+
+    /** Shows the way a packet took, from one node to the next and to the middle. */
+    void heard(String[] trail, long now) {
+        if (heard.size() == PACKETS) heard.remove(0);
+        Packet k = new Packet();
+        k.trail = trail;
+        k.at = now;
+        k.step = Math.min(STEP_MS, 2400 / trail.length);
+        k.ms = (long) trail.length * k.step + LINE_MS;
+        if (!old) k.ms = lasts(k);   // else work() does it
+        heard.add(k);
+    }
+
+    /** Forget the packets: it has to stand still, or shows something else now. */
+    void quiet() { heard.clear(); }
+
+    /** As {@link #packet} draws it: lines fade longer than rings. */
+    private long lasts(Packet k) {
+        int n = k.trail.length, last = -1;
+        boolean from = false;
+        for (int i = 0; i <= n; i++) {
+            boolean to = i < n && spot(k.trail[i]) != null;
+            if (from && (to || i == n && radar.here)) return (long) n * k.step + LINE_MS;
+            if (to || i == n && !from && last >= 0) last = i;
+            from = to;
+        }
+        return (long) Math.max(0, last) * k.step + RING_MS;
+    }
+
+    /** Is there still something of it to draw? */
+    boolean rings(long now) {
+        heard.removeIf(k -> now - k.at >= k.ms);
+        return !heard.isEmpty();
+    }
+
+    /** Any of the nodes in the picture, for the preview. */
+    String some(int n) { return spots.isEmpty() ? "" : spots.get(n % spots.size()).key; }
 
     /** {radar, heard lately, older, background}, without an alpha. */
     static int[] colors(Context c, RadarLook l) {
@@ -94,7 +143,7 @@ final class RadarScene {
         reach = most * look.size();
         x = w / 2f;
         y = h > w ? Math.max(reach + edge, Math.min(h - reach - edge, h * look.place())) : h / 2f;
-        beam = new SweepGradient(0, 0, new int[]{0, 0, with(main, 0.5f)}, new float[]{0, 0.8f, 1});
+        beam = new SweepGradient(0, 0, new int[]{0, 0, with(main, 0.5f), 0, 0}, new float[]{0, EDGE - 0.2f, EDGE, EDGE + 50f / look.turnMs(), 1});   // a soft edge, one step wide
         wave = new RadialGradient(0, 0, 1, new int[]{0, 0, with(main, 0.4f)}, new float[]{0, 0.6f, 1}, Shader.TileMode.CLAMP);
         int b = look.get(Choice.BACK);
         glow = b != RadarLook.GLOW ? null : new RadialGradient(x, y, Math.max(w, h) * 0.6f, lit(main, 0.22f), 0, Shader.TileMode.CLAMP);
@@ -103,6 +152,7 @@ final class RadarScene {
         for (Radar.Dot n : radar.dots) {
             if (!n.fresh && !look.is(Choice.OLD)) continue;
             Spot s = new Spot();
+            s.key = n.key;
             s.radius = (float) Radar.radius(n.km, radar.reach());
             s.bearing = (float) n.bearing;
             double a = Math.toRadians(n.bearing);
@@ -112,6 +162,7 @@ final class RadarScene {
             s.name = n.name;
             spots.add(s);
         }
+        for (Packet one : heard) one.ms = lasts(one);
         write();
     }
 
@@ -122,7 +173,7 @@ final class RadarScene {
         List<RectF> taken = new ArrayList<>();
         for (int k = 0; k < 3; k++) {
             far[k] = null;
-            if (!look.is(Choice.FAR) || radar.reach() <= 0) continue;
+            if (!look.is(Choice.FAR) || radar.reach() <= 0 || !radar.here) continue;
             far[k] = RadarWidget.distance(radar.reach() * (k + 1) * (k + 1) / 9);   // the radius is the root of the distance
             text.setTextSize(farSize);
             float top = -reach * (k + 1) / 3;
@@ -160,8 +211,8 @@ final class RadarScene {
 
     // ---- every frame ----
 
-    /** turn: how far it is, 0 to 1. strength: 0 stands still, 1 moves fully. */
-    void draw(Canvas g, float turn, float strength, boolean names) {
+    /** turn: how far it is, 0 to 1. strength: 0 stands still, 1 moves fully. now: for the rings of {@link #heard}. */
+    void draw(Canvas g, float turn, float strength, boolean names, long now) {
         if (w == 0 || h == 0) return;
         if (old) work();
         int move = look.get(Choice.MOVE);
@@ -188,8 +239,6 @@ final class RadarScene {
         g.drawLine(0, -reach - 5 * dp, 0, -reach + 5 * dp, p);
         p.setStyle(Paint.Style.FILL);
         if (strength > 0 && move != RadarLook.PING) mover(g, move, turn, strength);
-        p.setColor(lit(main, 1));
-        g.drawCircle(0, 0, 4 * dp, p);
         if (far[0] != null) {
             text.setTextSize(farSize);
             text.setColor(lit(main, 0.75f));
@@ -210,6 +259,13 @@ final class RadarScene {
             p.setColor(lit(color, 0.43f + 0.57f * (bright(STILL) * (1 - strength) + bright(age) * strength)));
             g.drawCircle(s.x, s.y, (s.fresh ? 5 : 4) * dp, p);
         }
+        if (radar.here) {   // the radio itself: open while it is not connected, and nothing if nobody knows where it is
+            p.setStyle(radar.linked ? Paint.Style.FILL : Paint.Style.STROKE);
+            p.setStrokeWidth(2 * dp);
+            p.setColor(lit(main, 1));
+            g.drawCircle(0, 0, 4 * dp, p);
+        }
+        for (Packet k : heard) packet(g, k, now - k.at);
         if (names && look.is(Choice.NAMES)) {
             text.setTextSize(nameSize);
             for (Spot s : spots) {
@@ -223,6 +279,61 @@ final class RadarScene {
 
     private static float bright(float age) { return (1 - age) * (1 - age); }
 
+    private Spot spot(String key) {
+        if (!key.isEmpty()) for (Spot s : spots) if (key.equals(s.key)) return s;
+        return null;
+    }
+
+    /**
+     * Each node lights up when the packet gets there, and a line goes on to the next. Where one
+     * of them is not known, or has no position, there is a gap. If none is, the middle lights up: something was heard.
+     */
+    private void packet(Canvas g, Packet k, long ms) {
+        int n = k.trail.length;
+        boolean any = false;
+        Spot from = null;
+        for (int i = 0; i <= n; i++) {
+            boolean end = i == n;
+            Spot to = end ? null : spot(k.trail[i]);
+            any |= to != null;
+            if (from != null && (to != null || end && radar.here)) line(g, from, end ? 0 : to.x, end ? 0 : to.y, ms - (i - 1) * k.step, k.step, k.ms - i * k.step);
+            if (to != null) ring(g, to, (ms - i * k.step) / (float) RING_MS);
+            if (end && from == null) ring(g, null, (ms - (any ? i * k.step : 0)) / (float) RING_MS);
+            from = to;
+        }
+    }
+
+    /** ms: since it set out. It takes step ms to get there, and then fades for the time that is left. */
+    private void line(Canvas g, Spot from, float x, float y, long ms, int step, long left) {
+        if (ms <= 0) return;
+        float way = Math.min(1, ms / (float) step), gone = Math.max(0, Math.min(1, (ms - step) / (float) left));
+        float ex = from.x + (x - from.x) * way, ey = from.y + (y - from.y) * way;
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2 * dp);
+        p.setColor(lit(main, 0.9f * (1 - gone)));
+        g.drawLine(from.x, from.y, ex, ey, p);
+        if (way == 1) return;
+        p.setStyle(Paint.Style.FILL);   // the packet itself
+        g.drawCircle(ex, ey, 3.5f * dp, p);
+    }
+
+    /** Two rings, one after the other, and the node itself lights up; null: the middle. age: 0 to 1. */
+    private void ring(Canvas g, Spot s, float age) {
+        if (age < 0 || age >= 1) return;
+        float cx = s == null ? 0 : s.x, cy = s == null ? 0 : s.y;
+        int color = s == null ? main : s.fresh ? dot : aged;
+        p.setStyle(Paint.Style.STROKE);
+        for (float a = age * 1.35f; a > 0; a -= 0.35f) {
+            if (a >= 1) continue;
+            p.setStrokeWidth((2.5f - 1.5f * a) * dp);
+            p.setColor(lit(color, 0.8f * bright(a)));
+            g.drawCircle(cx, cy, (5 + (s == null ? 70 : 45) * (1 - bright(a))) * dp, p);
+        }
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(lit(color, bright(age)));
+        g.drawCircle(cx, cy, (s == null ? 4 : 5 + 2 * bright(age)) * dp, p);
+    }
+
     /** The beam, or the wave that runs outward. */
     private void mover(Canvas g, int move, float turn, float strength) {
         boolean sweep = move == RadarLook.SWEEP;
@@ -231,7 +342,7 @@ final class RadarScene {
         p.setShader(sweep ? beam : wave);
         g.save();
         if (sweep) {
-            g.rotate(turn * 360 - 90);   // a gradient begins in the east
+            g.rotate((turn + 1 - EDGE) * 360 - 90);   // a gradient begins in the east
             g.drawCircle(0, 0, reach, p);
         } else {
             float r = Math.max(1, turn * reach);

@@ -14,6 +14,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.database.ContentObserver;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.os.Build;
@@ -22,6 +23,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.service.wallpaper.WallpaperService;
 import android.util.Log;
 import android.view.Choreographer;
@@ -36,12 +38,12 @@ import java.util.List;
 /**
  * The radar as a live wallpaper, looking as the user chose in {@link RadarSetup}. It shows what the
  * radar widget shows, and names only if the user wants them: a wallpaper is also on the lock screen.
- * It moves only while someone can see it, not longer than was chosen, and not at all while Android
- * saves power or animations are off.
+ * It moves only while someone can see it, not longer than was chosen, and while Android saves power or
+ * animations are off only if the user wants that.
  */
 public class RadarWallpaper extends WallpaperService {
     private static final List<Look> looks = new ArrayList<>();   // main thread only
-    private static volatile boolean there, seen;                 // one is running; someone can see it
+    private static volatile boolean there, seen, live;           // one is running; someone can see it; and it shows what is heard
     /** With "From phone": the phone's color when that was chosen. */
     static final String SEED = "seed";
     private static final Handler main = new Handler(Looper.getMainLooper());
@@ -96,24 +98,37 @@ public class RadarWallpaper extends WallpaperService {
         main.post(() -> { for (Look l : looks) l.got(r); });
     }
 
+    /** Does one want to know of every packet that the radio hears? */
+    static boolean listens() { return live; }
+
+    /** The radio heard a packet that came this way ({@link MeshData#trail}). Any thread. */
+    static void heard(String[] trail) { main.post(() -> { for (Look l : looks) l.heard(trail); }); }
+
     /** The user chose something else. done: for now, so Android may take its own colors from it. Main thread. */
     static void restyle(boolean done) { for (Look l : looks) l.style(done); }
 
     /** Seen from the radio or this phone, or else from the middle of the nodes. */
     static Radar around(Context c, MeshData d) {
         double[] from = Here.of(c, d).at;
-        return Radar.of(d, System.currentTimeMillis(), from != null ? from : MapWidget.middle(d));
+        Radar r = Radar.of(d, System.currentTimeMillis(), from != null ? from : MapWidget.middle(d));
+        r.here = from != null;
+        r.linked = MeshStore.linked();
+        return r;
     }
 
-    static boolean mayMove(Context c) {
-        return ValueAnimator.areAnimatorsEnabled() && !c.getSystemService(PowerManager.class).isPowerSaveMode();
+    /** Why it has to stand still now (a text for the user), or 0. */
+    static int held(Context c, RadarLook l) {
+        if (!l.moves() || l.is(Choice.ANYWAY)) return 0;
+        if (c.getSystemService(PowerManager.class).isPowerSaveMode()) return R.string.wall_still_saver;   // it may also turn animations off
+        return ValueAnimator.areAnimatorsEnabled() ? 0 : R.string.wall_still_off;
     }
 
     private static void count() {
-        boolean any = false;
-        for (Look l : looks) any |= l.visible;
+        boolean any = false, listens = false;
+        for (Look l : looks) { any |= l.visible; listens |= l.visible && l.look.live(); }
         there = !looks.isEmpty();
         seen = any;
+        live = listens;
     }
 
     final class Look extends Engine {
@@ -126,6 +141,13 @@ public class RadarWallpaper extends WallpaperService {
         private final BroadcastReceiver lock = new BroadcastReceiver() {   // the screen went off, or was unlocked
             @Override public void onReceive(Context x, Intent i) { checked = 0; frame(); }
         };
+        private final Runnable freed = this::freed;
+        private final BroadcastReceiver saver = new BroadcastReceiver() {
+            @Override public void onReceive(Context x, Intent i) { mayBeFree(); }
+        };
+        private final ContentObserver animations = new ContentObserver(main) {
+            @Override public void onChange(boolean self) { mayBeFree(); }
+        };
         private RadarLook look = look(c);
         private boolean stale = true, visible, ready, listens;
         private boolean may, mayName;    // move; show names
@@ -133,6 +155,8 @@ public class RadarWallpaper extends WallpaperService {
         private long since;              // it became visible
         private long checked, drawn;
         private float rate;
+        private int held;                // why it may not move
+        private String told = "";        // what the log says it does
 
         @Override
         public void onCreate(SurfaceHolder s) {
@@ -140,11 +164,29 @@ public class RadarWallpaper extends WallpaperService {
             looks.add(this);
             count();
             style(false);
+            registerReceiver(saver, new IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED));   // only Android can send it
+            getContentResolver().registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, animations);
             if (!isPreview()) Radio.get(c).hold();
+        }
+
+        /** The battery saver or Android's animations were switched on or off. This app hears of the latter a little later. */
+        private void mayBeFree() {
+            main.removeCallbacks(freed);
+            main.postDelayed(freed, 500);
+        }
+
+        private void freed() {
+            checked = 0;
+            if (!visible) return;
+            if (!moves(SystemClock.uptimeMillis())) again();
+            frame();
         }
 
         @Override
         public void onDestroy() {
+            unregisterReceiver(saver);
+            getContentResolver().unregisterContentObserver(animations);
+            main.removeCallbacks(freed);
             looks.remove(this);
             count();
             stop();
@@ -155,6 +197,7 @@ public class RadarWallpaper extends WallpaperService {
 
         void style(boolean done) {
             look = look(c);
+            count();
             scene.look(look);
             listen(hides());
             again();
@@ -240,6 +283,14 @@ public class RadarWallpaper extends WallpaperService {
             });
         }
 
+        void heard(String[] trail) {
+            long now = SystemClock.uptimeMillis();
+            if (!visible || !may || !look.live()) return;   // freed() and frame() keep "may" true to what Android says
+            boolean rests = !moves(now);
+            scene.heard(trail, now);
+            if (rests) frame();
+        }
+
         // ---- names, and who may read them ----
 
         private boolean hides() { return look.is(Choice.NAMES) && look.is(Choice.LOCKED) && !isPreview(); }
@@ -260,7 +311,7 @@ public class RadarWallpaper extends WallpaperService {
 
         // ---- frames ----
 
-        private boolean moves(long now) { return visible && may && look.strength(now - since) > 0; }
+        private boolean moves(long now) { return visible && may && look.strength(now - since) > 0 && (!look.live() || scene.rings(now)); }
 
         private void stop() {
             main.removeCallbacks(frame);
@@ -279,10 +330,13 @@ public class RadarWallpaper extends WallpaperService {
             long now = SystemClock.uptimeMillis();
             if (checked == 0 || now - checked >= CHECK_MS) {
                 checked = now;
-                may = mayMove(c);
+                held = held(c, look);
+                may = held == 0;
+                if (!may) scene.quiet();   // not half a packet for as long as it rests
                 mayName = look.is(Choice.NAMES) && !(hides() && locked());
             }
             boolean moves = moves(now);
+            tell(now, moves);
             pace(!moves ? 0 : look.is(Choice.SMOOTH) ? 60 : 20);
             drawn = now;
             SurfaceHolder s = getSurfaceHolder();
@@ -290,7 +344,8 @@ public class RadarWallpaper extends WallpaperService {
             try {
                 g = s.lockHardwareCanvas();
                 if (g != null) {
-                    scene.draw(g, look.turn(now - since), moves ? look.strength(now - since) : 0, mayName);
+                    // The beam goes on where it would be by now, or a short look would always show the same part. A wave starts in the middle.
+                    scene.draw(g, look.turn(look.get(Choice.MOVE) == RadarLook.PULSE ? now - since : now), moves && !look.live() ? look.strength(now - since) : 0, mayName, now);
                     if (named != mayName) Log.i(WidgetKit.TAG, "wallpaper: names " + (mayName ? "shown" : "hidden"));
                     named = mayName;
                 }
@@ -304,6 +359,15 @@ public class RadarWallpaper extends WallpaperService {
             }
             if (look.is(Choice.SMOOTH)) Choreographer.getInstance().postFrameCallback(vsync);
             else main.postAtTime(frame, Math.max(now + 50, SystemClock.uptimeMillis() + 5));
+        }
+
+        /** For the log: nobody can see from a picture why it stands still. */
+        private void tell(long now, boolean moves) {
+            String what = !visible ? "out of sight" : !look.moves() ? "has no animation" : held == R.string.wall_still_saver ? "rests: battery saver"
+                    : held != 0 ? "rests: animations are off" : look.strength(now - since) == 0 ? "rests: time is up" : look.live() ? "waits for the radio" : "moves";
+            if (what.equals(told)) return;
+            told = what;
+            Log.i(WidgetKit.TAG, "wallpaper: " + what);
         }
 
         /** At rest with names: the phone can be locked while its screen stays on, and then nothing else tells it. */

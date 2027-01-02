@@ -10,7 +10,7 @@ final class RadarLook {
     enum Choice {
         COLOR(0, 0, 8), HUE(170, 0, 359), BACK(0, 0, 2), LIGHT(100, 30, 100),
         NAMES(0, 0, 2), LOCKED(1, 0, 1), OLD(1, 0, 1),
-        MOVE(0, 0, 3), SPEED(1, 0, 2), LASTS(1, 0, 3), SMOOTH(0, 0, 1),
+        MOVE(0, 0, 4), SPEED(1, 0, 2), LASTS(3, 0, 3), SMOOTH(0, 0, 1), ANYWAY(0, 0, 1),
         SIZE(2, 0, 2), PLACE(1, 0, 2), RINGS(1, 0, 1), FAR(0, 0, 1);
 
         final int usual, least, most;
@@ -21,7 +21,7 @@ final class RadarLook {
     static final int PHONE = 7, OWN = 8;
     static final int GLOW = 1, TINT = 2;                     // BACK; 0 is black
     static final int NEAREST = 1;                            // NAMES; 0 is none, 2 is all that fit
-    static final int SWEEP = 0, PULSE = 1, PING = 2, STILL = 3;   // MOVE
+    static final int SWEEP = 0, PULSE = 1, PING = 2, STILL = 3, LIVE = 4;   // MOVE
 
     /** The radar itself, a node heard lately, an older one, and the background. */
     static final int[][] COLORS = {
@@ -56,9 +56,11 @@ final class RadarLook {
     boolean is(Choice c) { return get(c) != 0; }
 
     boolean moves() { return get(Choice.MOVE) != STILL; }
+    /** Moves only when the radio hears something. */
+    boolean live() { return get(Choice.MOVE) == LIVE; }
     int turnMs() { return TURN_MS[get(Choice.SPEED)]; }
     /** How long it moves after it came into sight. */
-    long lastsMs() { return LASTS_MS[get(Choice.LASTS)]; }
+    long lastsMs() { return live() ? Long.MAX_VALUE : LASTS_MS[get(Choice.LASTS)]; }   // Live rests by itself
     /** Of the largest circle that fits. */
     float size() { return SIZES[get(Choice.SIZE)]; }
     /** Where its middle is, from the top (0) to the bottom (1) of an upright screen. */

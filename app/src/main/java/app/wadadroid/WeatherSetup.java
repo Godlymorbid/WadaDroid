@@ -233,6 +233,6 @@ public class WeatherSetup extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        if (isFinishing() && w != null) WidgetBase.drawAll(this, new WeatherWidget(), MeshStore.read(this));   // Android does not, after a setup screen
+        if (isFinishing() && w != null) MeshStore.get(this).draw(new WeatherWidget());   // Android does not, after a setup screen
     }
 }

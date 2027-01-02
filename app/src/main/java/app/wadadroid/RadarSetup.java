@@ -53,11 +53,16 @@ public class RadarSetup extends Activity {
         this.<FrameLayout>findViewById(R.id.preview).addView(preview, 0);
         preview.setContentDescription(getString(R.string.wall_preview));
         list = findViewById(R.id.list);
+        if (WidgetKit.textScale(this) > 1.3f) {   // large words need the whole width
+            this.<LinearLayout>findViewById(R.id.still).setOrientation(LinearLayout.VERTICAL);
+            findViewById(R.id.why).setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
         findViewById(R.id.usual).setOnClickListener(v -> { RadarWallpaper.prefs(this).edit().clear().apply(); changed(); build(); });
+        findViewById(R.id.anyway).setOnClickListener(v -> { save(Choice.ANYWAY, 1); build(); });
         build();
     }
 
-    /** The user's own nodes. The radio may have been connected a moment ago, so until there are some: again. */
+    /** The user's own nodes, and again every few seconds: the radio may be connected by now, or the battery saver off. */
     private void nodes() {
         MeshStore.get(this).work(() -> {
             Radar r = RadarWallpaper.around(this, MeshStore.get(this).latest());
@@ -66,10 +71,11 @@ public class RadarSetup extends Activity {
                 boolean none = r.dots.isEmpty();
                 preview.radar(none ? example() : r);
                 TextView t = findViewById(R.id.example);
-                t.setVisibility(none ? View.VISIBLE : View.GONE);
-                t.setText(r.nodes == 0 ? R.string.wall_example : R.string.wall_example_unplaced);
+                t.setVisibility(none || !r.here ? View.VISIBLE : View.GONE);
+                t.setText(!none ? R.string.wall_unplaced : r.nodes == 0 ? R.string.wall_example : R.string.wall_example_unplaced);
                 preview.removeCallbacks(again);
-                if (none) preview.postDelayed(again, r.nodes == 0 ? 3000 : 10000);
+                preview.postDelayed(again, 3000);
+                still();
             });
         });
     }
@@ -79,16 +85,23 @@ public class RadarSetup extends Activity {
         super.onResume();
         shown = true;
         if (!look.same(RadarWallpaper.look(this))) build();   // Android's own screen opens this one a second time
-        boolean set = RadarWallpaper.isSetEverywhere(this), may = RadarWallpaper.mayMove(this);   // it may have been set just now
+        boolean set = RadarWallpaper.isSetEverywhere(this);   // it may have been set just now
         Button b = findViewById(R.id.set);
         b.setText(set ? R.string.wall_done : R.string.wall_set);
         b.setOnClickListener(v -> {
             if (set) finish();
             else if (!RadarWallpaper.offer(this)) Toast.makeText(this, R.string.wall_none, Toast.LENGTH_LONG).show();
         });
-        findViewById(R.id.still).setVisibility(may ? View.GONE : View.VISIBLE);
-        preview.runs(may);
+        still();
         nodes();
+    }
+
+    /** Says why it cannot move now, if so, with a way to let it. */
+    private void still() {
+        int why = RadarWallpaper.held(this, look);
+        findViewById(R.id.still).setVisibility(why == 0 ? View.GONE : View.VISIBLE);
+        if (why != 0) this.<TextView>findViewById(R.id.why).setText(why);
+        preview.runs(why == 0 && shown);
     }
 
     @Override
@@ -105,6 +118,7 @@ public class RadarSetup extends Activity {
         look = RadarWallpaper.look(this);
         preview.look(look);
         for (Runnable r : rules) r.run();
+        still();
         RadarWallpaper.restyle(false);
     }
 
@@ -136,12 +150,17 @@ public class RadarSetup extends Activity {
         tick(Choice.OLD, R.string.wall_old, R.string.wall_old_about, null);
 
         head(R.string.wall_motion);
-        pick(Choice.MOVE, R.string.wall_move, R.array.wall_moves, null);
-        pick(Choice.SPEED, R.string.wall_speed, R.array.wall_speeds, () -> look.moves());
-        pick(Choice.LASTS, R.string.wall_lasts, R.array.wall_times, () -> look.moves());
+        pick(Choice.MOVE, R.string.wall_move, R.array.wall_moves, null, RadarLook.SWEEP, RadarLook.PULSE, RadarLook.PING, RadarLook.LIVE, RadarLook.STILL);
+        note(R.string.wall_live_about, () -> look.live());
+        note(R.string.wall_show_about, () -> look.moves() && !look.live());
+        pick(Choice.SPEED, R.string.wall_speed, R.array.wall_speeds, () -> look.moves() && !look.live());
+        pick(Choice.LASTS, R.string.wall_lasts, R.array.wall_times, () -> look.moves() && !look.live());
+        note(R.string.wall_lasts_about, () -> look.moves() && look.lastsMs() != Long.MAX_VALUE);
         tick(Choice.SMOOTH, R.string.wall_smooth, R.string.wall_smooth_about, () -> look.moves());
+        tick(Choice.ANYWAY, R.string.wall_anyway, R.string.wall_anyway_about, () -> look.moves());
 
         head(R.string.wall_radar);
+        note(R.string.wall_middle_about, () -> true);
         pick(Choice.SIZE, R.string.wall_size, R.array.wall_sizes, null);
         pick(Choice.PLACE, R.string.wall_place, R.array.wall_places, null);
         tick(Choice.RINGS, R.string.wall_rings, 0, null);
@@ -189,12 +208,19 @@ public class RadarSetup extends Activity {
         return d;
     }
 
-    private void pick(Choice c, int title, int choices, Rule rule) {
+    private void note(int text, Rule rule) {
+        TextView t = words(getString(text), 13, R.color.w_dim);
+        t.setPadding(0, dp(6), 0, 0);
+        list.addView(t);
+        rules.add(() -> t.setVisibility(rule.matters() ? View.VISIBLE : View.GONE));
+    }
+
+    /** values: what the choices are saved as, if that is not their place in the row. */
+    private void pick(Choice c, int title, int choices, Rule rule, int... values) {
         LinearLayout r = row(title, rule);
-        RadioGroup g = new RadioGroup(this);
-        g.setOrientation(LinearLayout.HORIZONTAL);
-        g.setContentDescription(getString(title));
+        RadioGroup g = new Choices(this, dp(6));
         String[] all = getResources().getStringArray(choices);
+        g.setContentDescription(getString(title));
         for (int i = 0; i < all.length; i++) {
             RadioButton b = new RadioButton(this);
             b.setId(View.generateViewId());
@@ -209,16 +235,42 @@ public class RadarSetup extends Activity {
             d.addState(STATES, box(getColor(R.color.w_accent), getColor(R.color.w_accent), 10));
             d.addState(new int[0], box(0x14FFFFFF, 0x33FFFFFF, 10));
             b.setBackground(d);
-            LinearLayout.LayoutParams p = new RadioGroup.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
-            p.setMarginEnd(i == all.length - 1 ? 0 : dp(6));
-            g.addView(b, p);
-            if (look.get(c) == i) b.setChecked(true);
-            int value = i;
+            g.addView(b);
+            int value = values.length > 0 ? values[i] : i;
+            if (look.get(c) == value) b.setChecked(true);
             b.setOnCheckedChangeListener((x, on) -> { if (on) save(c, value); });
         }
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         p.topMargin = dp(6);
         r.addView(g, p);
+    }
+
+    /** Next to each other, or below each other where a word would not fit. */
+    private static final class Choices extends RadioGroup {
+        private final int gap;
+
+        Choices(Context c, int gap) { super(c); this.gap = gap; }
+
+        @Override
+        protected void onMeasure(int w, int h) {
+            int n = getChildCount(), room = (MeasureSpec.getSize(w) - gap * (n - 1)) / Math.max(1, n);
+            boolean below = false;
+            for (int i = 0; i < n; i++) {
+                TextView t = (TextView) getChildAt(i);
+                for (String word : t.getText().toString().split(" ")) below |= Math.ceil(t.getPaint().measureText(word)) + t.getPaddingLeft() + t.getPaddingRight() > room;
+            }
+            setOrientation(below ? VERTICAL : HORIZONTAL);
+            for (int i = 0; i < n; i++) {
+                LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) getChildAt(i).getLayoutParams();
+                p.width = below ? ViewGroup.LayoutParams.MATCH_PARENT : 0;
+                p.height = below ? ViewGroup.LayoutParams.WRAP_CONTENT : ViewGroup.LayoutParams.MATCH_PARENT;
+                p.weight = below ? 0 : 1;
+                p.topMargin = below && i > 0 ? gap : 0;
+                p.setMarginEnd(below || i == n - 1 ? 0 : gap);
+                p.resolveLayoutDirection(getLayoutDirection());   // Android has done that already, with the old margins
+            }
+            super.onMeasure(w, h);
+        }
     }
 
     private void tick(Choice c, int title, int about, Rule rule) {
@@ -325,13 +377,14 @@ public class RadarSetup extends Activity {
         Radar r = new Radar();
         for (Object[] a : all) {
             Radar.Dot d = new Radar.Dot();
-            d.name = (String) a[0];
+            d.key = d.name = (String) a[0];
             d.km = (Double) a[1];
             d.bearing = (Double) a[2];
             d.fresh = (Boolean) a[3];
             r.dots.add(d);
         }
         r.measure();
+        r.here = r.linked = true;
         return r;
     }
 
@@ -342,7 +395,8 @@ public class RadarSetup extends Activity {
         private RadarLook look;
         private boolean runs;
         private final Runnable next = this::invalidate;
-        private long since = SystemClock.uptimeMillis();
+        private long since = SystemClock.uptimeMillis(), heard;
+        private int who;
 
         @SuppressWarnings("deprecation")   // the newer way needs Android 11
         Preview(Context c) {
@@ -369,13 +423,18 @@ public class RadarSetup extends Activity {
         @Override
         protected void onDraw(Canvas g) {
             long ms = SystemClock.uptimeMillis() - since;
-            boolean moves = runs && look.moves();
+            boolean moves = runs && look.moves(), live = look.live();
+            if (!moves) scene.quiet();
+            if (moves && live && SystemClock.uptimeMillis() - heard > 2500) {   // as if the radio heard one after the other
+                heard = SystemClock.uptimeMillis();
+                scene.heard(new String[]{scene.some(who + 2), scene.some(who++)}, heard);
+            }
             float scale = Math.min(0.8f, Math.min(getWidth(), getHeight()) / (float) screenW);   // the largest radar just fits
             g.save();
             g.clipRect(0, 0, getWidth(), getHeight());
             g.translate(getWidth() / 2f - screenW / 2f * scale, getHeight() / 2f - screenH * 0.47f * scale);
             g.scale(scale, scale);
-            scene.draw(g, look.turn(ms), moves ? 1 : 0, true);
+            scene.draw(g, look.turn(ms), moves && !live ? 1 : 0, true, SystemClock.uptimeMillis());
             g.restore();
             removeCallbacks(next);
             if (!moves || getWindowVisibility() != VISIBLE) return;

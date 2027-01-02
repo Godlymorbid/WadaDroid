@@ -88,7 +88,10 @@
     <string name="wall_preview">Preview of the wallpaper</string>
     <string name="wall_example">Example nodes. Yours show once your radio has been connected.</string>
     <string name="wall_example_unplaced">Example nodes. None of yours shares its position yet.</string>
-    <string name="wall_still">It stands still now: animations are off, or the battery saver is on.</string>
+    <string name="wall_still_saver">It stands still: your phone\'s battery saver is on.</string>
+    <string name="wall_still_off">It stands still: animations are turned off in Android\'s settings.</string>
+    <string name="wall_anyway">Move anyway</string>
+    <string name="wall_anyway_about">Also while the battery saver is on or animations are turned off in Android\'s settings.</string>
     <string name="wall_set">Set wallpaper</string>
     <string name="wall_done">Done</string>
     <string name="wall_usual">Back to defaults</string>
@@ -133,8 +136,11 @@
         <item>Sweep</item>
         <item>Pulse</item>
         <item>Blips</item>
+        <item>Activity</item>
         <item>None</item>
     </string-array>
+    <string name="wall_live_about">The packets in this preview are made up. The wallpaper moves only when your radio hears traffic: a line follows each packet from node to node to your radio. Where a node on the way is not known or has no position, the line has a gap. If none is known, only the middle lights up. Packets name repeaters only by the start of their keys, so now and then a line can show the wrong one. Needs a connected radio.</string>
+    <string name="wall_show_about">This is only for show: the rings are not real traffic. For that, choose Activity.</string>
     <string name="wall_speed">Speed</string>
     <string-array name="wall_speeds">
         <item>Slow</item>
@@ -149,8 +155,11 @@
         <item>Never</item>
     </string-array>
     <string name="wall_smooth">Extra smooth</string>
-    <string name="wall_smooth_about">Uses more battery while it moves. It always rests when you cannot see it. A tap on an empty spot of the home screen starts it again.</string>
+    <string name="wall_smooth_about">Uses more battery while it moves. It always rests when you cannot see it.</string>
+    <string name="wall_lasts_about">A tap on an empty spot of the home screen starts it again.</string>
     <string name="wall_radar">Radar</string>
+    <string name="wall_middle_about">The dot in the middle is your radio, or where this phone was last if the radio has no position. It is an open ring while the radio is not connected. If neither place is known, there is no dot.</string>
+    <string name="wall_unplaced">Your radio has no position, so the middle is not you. Set one in its settings, or allow Location on the map.</string>
     <string name="wall_size">Size</string>
     <string-array name="wall_sizes">
         <item>Small</item>

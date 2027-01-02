@@ -13,6 +13,7 @@ import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
 import android.util.Log;
 
 /**
@@ -26,7 +27,9 @@ public class RadioService extends Service {
 
     private String said = "";
     private final BroadcastReceiver lit = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { MeshStore.get(c).lit(); }
+        @Override public void onReceive(Context c, Intent i) {
+            if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) MeshStore.get(c).lit(); else MeshStore.dark = true;
+        }
     };
 
     /** False when Android does not allow it now: the app is not in sight. */
@@ -44,8 +47,10 @@ public class RadioService extends Service {
         ch.setDescription(getString(R.string.r_channel_about));
         ch.setShowBadge(false);
         getSystemService(NotificationManager.class).createNotificationChannel(ch);
-        registerReceiver(lit, new IntentFilter(Intent.ACTION_SCREEN_ON));   // only Android can send it
-        MeshStore.rests = true;
+        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON);   // only Android can send these
+        f.addAction(Intent.ACTION_SCREEN_OFF);
+        registerReceiver(lit, f);
+        MeshStore.dark = !getSystemService(PowerManager.class).isInteractive();
     }
 
     @Override
@@ -102,7 +107,7 @@ public class RadioService extends Service {
     @Override
     public void onDestroy() {
         unregisterReceiver(lit);
-        MeshStore.rests = false;
+        MeshStore.get(this).lit();   // also draws what came in with the screen off
         Radio.get(this).serviceGone(this);
         super.onDestroy();
     }

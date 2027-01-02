@@ -95,7 +95,7 @@ public class MapWidget extends WidgetBase {
             MeshStore.get(c).work(() -> {
                 fetching = false;
                 for (String n : refused) tried.put(n, SystemClock.elapsedRealtime());
-                if (redraw) drawAll(c, new MapWidget(), MeshStore.read(c));
+                if (redraw) drawAll(c, new MapWidget(), MeshStore.get(c).latest());
             });
         }, "map widget").start();
     }

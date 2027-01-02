@@ -29,6 +29,6 @@ public class MessagesSetup extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        if (isFinishing()) WidgetBase.drawAll(this, new MessagesWidget(), MeshStore.read(this));   // Android does not, after a setup screen
+        if (isFinishing()) MeshStore.get(this).draw(new MessagesWidget());   // Android does not, after a setup screen
     }
 }

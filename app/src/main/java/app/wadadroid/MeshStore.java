@@ -4,7 +4,6 @@ package app.wadadroid;
 import android.content.Context;
 import android.os.Handler;
 import android.os.HandlerThread;
-import android.os.PowerManager;
 import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
@@ -26,13 +25,13 @@ import java.util.List;
 final class MeshStore {
     static final int BLE = 0, SERIAL = 1, WS = 2;
     private static final int NONE = -1, EVERYTHING = -1;
-    private static final long GAP = 30000, GAP_UNSEEN = 300000;   // between two updates; without any widget, or only traffic
+    private static final long GAP = 30000, GAP_UNSEEN = 300000;   // between two updates; without any widget, with the screen off, or only traffic
     private static final long SOON = 3000;    // contacts and waiting messages come in a burst
     private static final int MAX_EARLY = 64;
     private static final String RADIO = "radio";   // the file of the radio that the widgets show
 
     private static MeshStore one;
-    static volatile boolean rests;            // the app runs for the widgets alone: no drawing for a dark screen
+    static volatile boolean dark;             // the app runs for the widgets alone, and the screen is off: no drawing
     private static volatile boolean linked;   // false in a new process, which has no link
 
     private final Context c;
@@ -87,7 +86,10 @@ final class MeshStore {
     }
 
     /** The screen went on: show what came in meanwhile. */
-    void lit() { run(() -> { if ((changed | undrawn) != 0) show(); }); }
+    void lit() {
+        dark = false;
+        run(() -> { if ((changed | undrawn) != 0) show(); });
+    }
 
     /** Forget the messages that the widgets keep, of every radio: wadamesh does not say when the user deletes a chat. */
     void clear() {
@@ -107,6 +109,8 @@ final class MeshStore {
     // ---- on the store's own thread ----
 
     void work(Runnable r) { run(r); }
+
+    void draw(WidgetBase w) { run(() -> WidgetBase.drawAll(c, w, latest())); }
 
     /** What is known now, also what is not saved yet. Only inside {@link #work}. */
     MeshData latest() { return data != null ? data : read(c); }
@@ -175,9 +179,10 @@ final class MeshStore {
         if (toRadio) { data.out(b); return; }
         changed |= data.in(b, System.currentTimeMillis());
         unsaved = true;
+        if (b.length > 0 && (b[0] & 0xff) == 0x88 && RadarWallpaper.listens()) RadarWallpaper.heard(data.trail());
         if (changed == 0) return;
         boolean seen = WidgetKit.any(c) || (changed & MeshData.NODES) != 0 && RadarWallpaper.isRunning(), now = seen && (changed & (MeshData.MESSAGES | MeshData.WEATHER)) != 0;   // these are rare
-        long t = SystemClock.elapsedRealtime(), at = Math.max(t + SOON, now || shown == 0 ? 0 : shown + (seen && changed != MeshData.TRAFFIC ? GAP : GAP_UNSEEN));
+        long t = SystemClock.elapsedRealtime(), at = Math.max(t + SOON, now || shown == 0 ? 0 : shown + (seen && !dark && changed != MeshData.TRAFFIC ? GAP : GAP_UNSEEN));
         if (due != 0 && due <= at) return;
         due = at;
         work.removeCallbacks(later);
@@ -189,12 +194,12 @@ final class MeshStore {
         due = 0;
         shown = SystemClock.elapsedRealtime();
         int what = changed | undrawn;
-        boolean nodes = (changed & MeshData.NODES) != 0;
+        boolean nodes = (changed & (MeshData.NODES | MeshData.STATUS)) != 0;   // or the link
         changed = undrawn = 0;
         if (data != null && unsaved && !data.key.isEmpty()) save();
         if (nodes) RadarWallpaper.changed(c, data);
         if (what == 0 || !WidgetKit.any(c)) return;
-        if (rests && !c.getSystemService(PowerManager.class).isInteractive()) { undrawn = what; return; }   // see lit()
+        if (dark) { undrawn = what; return; }   // see lit()
         MeshData d = data != null ? data : read(c);
         for (WidgetBase w : WidgetKit.ALL) if ((what & w.shows()) != 0) WidgetBase.drawAll(c, w, d);
         Log.i(WidgetKit.TAG, "drawn for " + what + ": " + d.nodes.size() + " nodes, " + d.messages.size() + " messages" + (linked ? "" : ", no link"));

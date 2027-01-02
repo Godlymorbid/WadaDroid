@@ -197,6 +197,37 @@ public class MeshDataTest {
         assertEquals(MeshData.TRAFFIC, in(ADVERT_LOG.substring(0, 120)));
     }
 
+    /** R: the repeater, ?: not known. */
+    private String way() { return String.join(">", d.trail()).replace(REPEATER_KEY, "R").replaceAll("^$|^(?=>)|(?<=>)(?=>|$)", "?"); }
+
+    @Test public void knowsTheWayAPacketTook() {
+        in(ADVERT_LOG);
+        assertEquals("?>?", way());                   // two repeaters it does not know, nor the sender
+        in(CONTACT);
+        in(ADVERT_LOG);
+        assertEquals("R>?>?", way());
+        in("8818b01100" + ADVERT_LOG.substring(26));
+        assertEquals("R", way());                     // straight from it
+        // a group text to all: it does not say who wrote it
+        in("8818b01502ab8b11dead" + zeros(16));
+        assertEquals("?>R", way());
+        in("8818b015028bab11dead" + zeros(16));
+        assertEquals("R>?", way());
+        in("8818b015418b0611dead" + zeros(16));       // two bytes for each
+        assertEquals("R", way());
+        in("8818b016018b11dead" + zeros(16));         // along a route: what is listed is still to come
+        assertEquals("?", way());
+        in("8818b0150011dead" + zeros(16));           // straight from somebody
+        assertEquals("?", way());
+        MeshData.Node twin = new MeshData.Node("8b" + zeros(31));
+        twin.type = MeshData.REPEATER;
+        d.nodes.put(twin.key, twin);
+        in("8818b015018b11dead" + zeros(16));
+        assertEquals("?", way());                     // it may be either
+        in("8818b015");                               // cut off
+        assertEquals("?", way());
+    }
+
     @Test public void theRadioItselfAndTheConsoleAreNotNodes() {
         in(SELF);
         in("80" + d.key);

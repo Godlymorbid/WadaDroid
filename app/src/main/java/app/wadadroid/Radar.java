@@ -11,7 +11,7 @@ final class Radar {
     private static final long GONE = 7 * 86400000L;
 
     static final class Dot {
-        String name;
+        String key, name;
         double km, bearing;   // degrees from north, clockwise
         double lat, lon;
         boolean fresh;
@@ -22,6 +22,7 @@ final class Radar {
     int unplaced;             // of which without a position: counted, never drawn at an invented place
     int far;                  // of the dots, how many lie beyond the outer ring
     boolean here;             // there is a place to look from
+    boolean linked;           // for the wallpaper: the radio is connected
     private double reach;
 
     /** Where a node is, seen from {lat, lon} in degrees. */
@@ -50,6 +51,7 @@ final class Radar {
             if (!n.placed()) { r.unplaced++; continue; }
             if (!r.here) continue;
             Dot p = new Dot();
+            p.key = n.key;
             p.name = MeshData.nameOf(n);
             p.fresh = n.heard != 0 && known - n.heard <= FRESH;
             double[] seen = kmAndBearing(from[0], from[1], n);

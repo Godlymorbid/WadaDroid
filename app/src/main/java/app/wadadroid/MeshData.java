@@ -92,6 +92,8 @@ final class MeshData {
     private long rawStamp;
     private float rawSnr;
     private long rawAt;
+    private String spoke = "";       // whom the last raw packet is from: a key, or "" if it does not say
+    private String[] path = {};      // and the repeaters that sent it on, in order: the starts of their keys
 
     /** A command to the radio. Only remembered: most count once the radio has said OK. */
     void out(byte[] frame) {
@@ -105,6 +107,8 @@ final class MeshData {
         if (frame.length == 0) return 0;
         Frame f = new Frame(frame);
         lastData = now;
+        spoke = "";
+        path = new String[0];
         if (traffic.putIfAbsent(now / HOUR, 0) == null) while (traffic.size() > MAX_HOURS) traffic.pollFirstEntry();
         try {
             int code = f.code();
@@ -263,6 +267,7 @@ final class MeshData {
 
     private void heard(Node n, long now) {
         n.heard = now;
+        spoke = n.key;
         boolean mine = rawKey.equals(n.key) && now - rawAt <= RAW_MS;
         if (!mine || n.hops != UNKNOWN && n.advert == rawStamp && rawHops > n.hops) return;   // a repeater's copy of what came straight
         n.hops = rawHops;
@@ -271,16 +276,41 @@ final class MeshData {
     }
 
     /**
+     * The way the last raw packet took to this radio, as keys, from who wrote it to who sent it just now; "" for
+     * one that is not known. A packet names its repeaters only by the start of their keys. Two that are known
+     * may look the same: then it is neither. Good enough to light up dots, not to keep.
+     */
+    String[] trail() {
+        List<String> way = new ArrayList<>();
+        if (!spoke.isEmpty() || path.length == 0) way.add(spoke);
+        for (String start : path) {
+            String one = "";
+            for (Node n : nodes.values()) {
+                if (n.type != REPEATER || !n.key.startsWith(start)) continue;
+                if (!one.isEmpty()) { one = ""; break; }
+                one = n.key;
+            }
+            way.add(one);
+        }
+        return way.toArray(new String[0]);
+    }
+
+    /**
      * A raw packet. Only adverts of nodes that are already known are used: the radio passes these on
      * before it has checked them, so they may be damaged or made up.
      */
     private int raw(Frame f, long now) {
         int h = f.u8(3), route = h & 3;
-        if (h >> 6 != 0 || (h >> 2 & 15) != 4) return 0;
+        if (h >> 6 != 0) return 0;
         int at = 4 + (route == 0 || route == 3 ? 4 : 0);
         int hops = f.u8(at) & 63, each = (f.u8(at) >> 6) + 1;
         at += 1 + hops * each;
-        if (each == 4 || hops * each > 64 || f.size() < at + 101) return 0;
+        if (each == 4 || hops * each > 64 || f.size() < at) return 0;
+        if (route < 2) {   // sent to all: each repeater adds itself at the end. Else it lists those still to come.
+            path = new String[hops];
+            for (int i = 0; i < hops; i++) path[i] = f.hex(at - (hops - i) * each, each);
+        }
+        if ((h >> 2 & 15) != 4 || f.size() < at + 101) return 0;
         rawKey = f.hex(at, 32);
         rawHops = hops;
         rawStamp = f.u32(at + 32);

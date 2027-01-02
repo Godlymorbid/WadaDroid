@@ -40,14 +40,19 @@
       var t = performance.now();
       clearTimeout(timer); timer = 0;
       if (Object.keys(fingers).length || t < busy || t - touched < CALM_AFTER && t < until) { ask(); return; }
-      var rest = ranAt + (t < until ? CALM : IDLE) - t - 4;   // the next frame of the screen is a few ms away
-      if (rest > 1) timer = setTimeout(ask, rest); else ask();
+      if (t < until) timer = setTimeout(ask, Math.max(0, ranAt + CALM - t - 4));   // the next frame of the screen is a few ms away
+      else timer = setTimeout(check, Math.max(0, ranAt + IDLE - t));
     }
-    function ask() { timer = 0; asked = true; real(run); }
-    function run(t) {
+    function ask() { timer = 0; asked = true; real(frame); }
+    function frame(t) {
       asked = false;
       if (t - frameAt < 10) { ask(); return; }   // a screen that can do 120: every second time
       frameAt = t;
+      run(t);
+    }
+    // Most likely nothing will be drawn: not as a frame, which would start up everything that draws.
+    function check() { timer = 0; if (document.hidden) ask(); else run(performance.now()); }
+    function run(t) {
       ranAt = performance.now();
       now = due; due = [];
       for (var i = 0; i < now.length; i++) if (now[i].fn) try { now[i].fn(t); } catch (e) { later(e); }

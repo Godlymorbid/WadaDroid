@@ -24,10 +24,14 @@ public class RadarTest {
     @Test public void wallpaperMovesForAsLongAsChosen() {
         assertTrue(look().strength(0) > 0);
         assertEquals(1, look().strength(30000), 0);
-        assertEquals(0, look().strength(60000), 0);
+        assertEquals(1, look().strength(86400000L * 30), 0);           // as it comes it does not stop while in sight
+        assertEquals(0, look("LASTS", 1).strength(60000), 0);
         assertEquals(1, look("LASTS", 3).strength(86400000L * 30), 0);
         assertEquals(0, look("MOVE", RadarLook.STILL).strength(1000), 0);
         assertEquals(0.5f, look("SPEED", 2).turn(6000), 0.001f);
+        assertTrue(look("MOVE", RadarLook.LIVE).live());
+        assertEquals(1, look("MOVE", RadarLook.LIVE, "LASTS", 0).strength(3600000), 0);   // it waits as long as it takes
+        assertFalse(look().live());
     }
 
     @Test public void beamAndWavePassANodeOnce() {

@@ -17,7 +17,7 @@ or paste `https://github.com/Godlymorbid/WadaDroid` into its **Add App** screen.
 **Unofficial.** WadaDroid is a community app. It is not made or endorsed by the wadamesh or
 MeshCore projects.
 
-> **Early version (0.4.0).** Wi-Fi was tested end to end against wadamesh's mock node, and staying
+> **Early version (0.5.0).** Wi-Fi was tested end to end against wadamesh's mock node, and staying
 > connected in the background against a radio in software, both in an emulator. Bluetooth has connected to a
 > real radio, but its background use and USB have **hardly been tried on real hardware yet**.
 > Please report what works and what doesn't.
@@ -43,8 +43,13 @@ MeshCore projects.
     file works too
   - **Weather**: from weather posts heard on a mesh channel, from an internet forecast, or both
 - **Radar live wallpaper**: **⋯ > Radar wallpaper**. Choose its color (also your phone's own, or any other), background,
-  brightness, size and position, and how it moves: a sweep, a pulse, blips or not at all. It can show the nodes' names,
-  by default only while the phone is unlocked. It moves only while you can see it
+  brightness, size and position, and how it moves. It can show the nodes' names, by default only while the phone is
+  unlocked. It moves only while you can see it, and stands still while your phone's battery saver is on, unless you
+  choose **Move anyway**
+  - **Activity** shows real traffic: it stands still until your radio hears a packet, and then a line follows the packet from
+    node to node to your radio. Packets name their repeaters only by the first byte or so of their keys, so a repeater that
+    is not known, has no position or looks the same as another one leaves a gap, and now and then it can be the wrong one
+  - **Sweep**, **Pulse** and **Blips** are only for show
 - **Stays connected for your widgets**: while you use one that shows your mesh, or the radar wallpaper, the app keeps the Bluetooth or USB link when you leave it,
   connects again when the radio is back in range, and keeps messages until you open the app. Android shows a quiet notification for
   this, with a Stop button. Turn it on or off with **⋯ > Stay connected**
@@ -150,10 +155,11 @@ node test/widgets.mjs path/to/adb
 node test/radio.mjs path/to/adb
 node test/looks.mjs path/to/adb [screenshot folder]
 node test/wallpaper.mjs path/to/adb
+node test/activity.mjs path/to/adb
 node test/name.mjs path/to/adb
 ```
 
-`radio`, `looks` and `wallpaper` bring their own radio (`test/softradio.mjs`) and need no mock node, and `name` needs none either. Several tests empty the emulator's home screen.
+`radio`, `looks`, `wallpaper` and `activity` bring their own radio (`test/softradio.mjs`) and need no mock node, and `name` needs none either. Several tests empty the emulator's home screen.
 
 `gradle testDebugUnitTest` runs the rest, without a phone.
 

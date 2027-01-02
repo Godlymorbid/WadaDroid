@@ -43,7 +43,8 @@ export class SoftRadio {
     const c = this.contacts.find(c => c.name === name);
     this.send([0x88, Math.round(snr * 4) & 255, 0xb0, 0x11, 0], key(name), u32(now()), Buffer.alloc(64), [0x90 | c.type], i32(c.lat * 1e6), i32(c.lon * 1e6), Buffer.from(name));
   }
-  packet() { this.send([0x88, 20, 0xb0, 0x15, 1, 0xab, 0x11, 0xde, 0xad], Buffer.alloc(16)); }
+  /** A group text, sent on by these repeaters, in this order. Without any: by one that nobody knows. */
+  packet(...via) { const way = via.length ? via.map(v => key(v)[0]) : [0xab]; this.send([0x88, 20, 0xb0, 0x15, way.length, ...way, 0x11, 0xde, 0xad], Buffer.alloc(16)); }
 
   #serve(s) {
     s.on('error', () => {});

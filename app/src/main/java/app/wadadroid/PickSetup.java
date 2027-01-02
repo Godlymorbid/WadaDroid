@@ -20,7 +20,9 @@ import java.util.Map;
 
 /** Which node a widget follows, or which chat it shows. */
 public class PickSetup extends Activity {
+    private static final String PICKED = "picked";
     private WidgetBase kind;
+    private String picked;   // tapped, but not saved yet
 
     @Override
     protected void onCreate(Bundle state) {
@@ -34,25 +36,37 @@ public class PickSetup extends Activity {
         setContentView(R.layout.pick_setup);
         this.<TextView>findViewById(R.id.title).setText(chat ? R.string.ps_chat : R.string.ps_node);
 
-        MeshData d = MeshStore.read(this);
-        Map<String, String> all = chat ? chats(d) : nodes(d);
-        List<String> keys = new ArrayList<>(all.keySet());
+        List<String> keys = new ArrayList<>(), names = new ArrayList<>();
         ListView list = findViewById(R.id.list);
-        list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_single_choice, new ArrayList<>(all.values())));
-        list.setEmptyView(findViewById(R.id.empty));
-        int now = keys.indexOf(chat ? ChatWidget.chat(this, id) : NodeWidget.node(this, id));
-        if (now >= 0) { list.setItemChecked(now, true); list.setSelection(now); }
+        View save = findViewById(R.id.save);
+        save.setEnabled(false);   // until there is something to choose from
+        if (state != null) picked = state.getString(PICKED);
+        list.setOnItemClickListener((l, v, at, x) -> picked = keys.get(at));
+        MeshStore.get(this).work(() -> {   // also what was heard a moment ago
+            MeshData d = MeshStore.get(this).latest();
+            Map<String, String> all = chat ? chats(d) : nodes(d);
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                keys.addAll(all.keySet());
+                names.addAll(all.values());
+                list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_single_choice, names));
+                list.setEmptyView(findViewById(R.id.empty));
+                save.setEnabled(true);
+                int now = keys.indexOf(picked != null ? picked : chat ? ChatWidget.chat(this, id) : NodeWidget.node(this, id));
+                if (now >= 0) { list.setItemChecked(now, true); list.setSelection(now); }
+            });
+        });
         CheckBox hide = findViewById(R.id.hide);
         hide.setVisibility(chat ? View.VISIBLE : View.GONE);
         hide.setChecked(MessagesWidget.hidesText(this, id));
 
         findViewById(R.id.cancel).setOnClickListener(v -> { setResult(RESULT_CANCELED, result); finish(); });
-        findViewById(R.id.save).setOnClickListener(v -> {
+        save.setOnClickListener(v -> {
             int at = list.getCheckedItemPosition();
             if (at < 0 && !keys.isEmpty()) { Toast.makeText(this, chat ? R.string.ps_chat : R.string.ps_node, Toast.LENGTH_SHORT).show(); return; }
             SharedPreferences.Editor e = WidgetKit.prefs(this).edit();
             if (at >= 0 && chat) e.putString("chat " + id, keys.get(at));
-            else if (at >= 0) e.putString("node " + id, keys.get(at)).putString("node name " + id, MeshData.nameOf(d.nodes.get(keys.get(at))));
+            else if (at >= 0) e.putString("node " + id, keys.get(at)).putString("node name " + id, names.get(at));
             if (chat) e.putBoolean("hide " + id, hide.isChecked());
             e.apply();
             finish();
@@ -60,9 +74,15 @@ public class PickSetup extends Activity {
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (picked != null) state.putString(PICKED, picked);
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
-        if (isFinishing() && kind != null) WidgetBase.drawAll(this, kind, MeshStore.read(this));   // Android does not, after a setup screen
+        if (isFinishing() && kind != null) MeshStore.get(this).draw(kind);   // Android does not, after a setup screen
     }
 
     /** Heard last first, then the rest by name. */

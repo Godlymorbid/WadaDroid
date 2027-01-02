@@ -41,7 +41,7 @@ abstract class WidgetBase extends AppWidgetProvider {
         PendingResult r = goAsync();   // Android keeps the app awake until finish()
         MeshStore.get(c).work(() -> {
             try {
-                MeshData d = MeshStore.read(c);
+                MeshData d = MeshStore.get(c).latest();
                 for (int id : ids) tryDraw(c, m, id, d);
             } finally { if (r != null) r.finish(); }
         });

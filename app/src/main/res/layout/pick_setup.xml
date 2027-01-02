@@ -3,7 +3,7 @@
     <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/w_accent" android:textSize="22sp" android:accessibilityHeading="true" />
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="8dp">
         <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="match_parent" android:choiceMode="singleChoice" android:fastScrollEnabled="true" />
-        <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:text="@string/ps_none" android:textSize="16sp" />
+        <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone" android:gravity="center" android:text="@string/ps_none" android:textSize="16sp" />
     </FrameLayout>
     <CheckBox android:id="@+id/hide" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/ms_hide" android:textSize="16sp" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="end" android:orientation="horizontal">
