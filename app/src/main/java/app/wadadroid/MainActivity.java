@@ -77,7 +77,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         saved = new Saved(new File(getFilesDir(), "saved"), 200L << 20);
         maps = new Maps(new File(getFilesDir(), "maps"));
-        net = new Net(this, there -> { if (bridge != null) bridge.internet(there); });
+        net = new Net(this, there -> { if (bridge != null) bridge.internet(there); }, LocalSite::probe);
         site = new LocalSite(getAssets(), saved, maps, net);
         root = new FrameLayout(this);
         root.setBackgroundColor(BACKGROUND);
@@ -231,7 +231,7 @@ public class MainActivity extends Activity {
             if (BuildConfig.DEBUG) Log.d(TAG, "js: " + m.message());
             return true;
         }
-        /** "Reset the demo? Your messages..." becomes a title, the rest, and a button that says "Reset". */
+        /** "Disconnect from your node? What..." becomes a title, the rest, and a button that says "Disconnect". */
         @Override
         public boolean onJsConfirm(WebView v, String url, String text, JsResult r) {
             int q = text.indexOf('?') + 1;
@@ -343,6 +343,7 @@ public class MainActivity extends Activity {
         root.removeCallbacks(sleep);
         if (restartWeb) restart(); else if (web != null) web.resumeTimers();
         MapWidget.online(site);
+        net.inSight(true);
         Alerts.inSight(this, true);
         Radio.get(this).visible(true);
         MeshStore.get(this).flush();
@@ -358,6 +359,7 @@ public class MainActivity extends Activity {
     protected void onStop() {
         started = false;
         MapWidget.online(null);
+        net.inSight(false);
         Alerts.inSight(this, false);
         Radio.get(this).visible(false);
         Here.note(this);

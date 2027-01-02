@@ -3,7 +3,10 @@ package app.wadadroid;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Stands between the radio and wadamesh. While wadamesh is in sight everything passes straight
@@ -12,6 +15,10 @@ import java.util.List;
  *
  * The protocol has one rule that matters here: one command at a time, and answers come in order. So a
  * command of ours waits for wadamesh's answer, and the other way round.
+ *
+ * It also catches what would be lost in between. A busy radio drops the "a message is waiting" when its few
+ * places for Bluetooth are taken, so now and then this asks without it. And wadamesh throws away a direct message
+ * from somebody it has not heard of: then it first has to read the radio's contacts again.
  *
  * Main thread only. No Android here, so src/test can run it.
  */
@@ -26,10 +33,13 @@ final class Relay {
     }
 
     private static final int NONE = -1;
-    private static final int APP_START = 1, NEXT_MESSAGE = 10, BATTERY = 20, DEVICE_QUERY = 22;   // commands
-    private static final int WAITING = 0x83, RAW = 0x88;                                          // news from the radio
+    private static final int APP_START = 1, ADD_CONTACT = 9, NEXT_MESSAGE = 10, BATTERY = 20, DEVICE_QUERY = 22;   // commands
+    private static final int ADVERT = 0x80, MOVED = 0x81, WAITING = 0x83, RAW = 0x88;             // news from the radio
     static final int ANSWER_MS = 6000;       // as long as wadamesh itself waits
     static final long BATTERY_MS = 1800000;
+    static final long LOOK_MS = 30000, LOOK_AWAY_MS = 60000;   // how often to ask for messages nobody told us of
+    static final int DATA = 27;              // from some tool on a channel. wadamesh does not know it, waits, and stops fetching
+    private static final int CONTACT = 3;
     private static final int MAX_KEPT = 400;
     private static final int SAVED_MS = 10000;   // by then wadamesh has saved what it was given
 
@@ -53,6 +63,10 @@ final class Relay {
     private final ArrayDeque<byte[]> todo = new ArrayDeque<>();
     private final ArrayDeque<Held> held = new ArrayDeque<>();
     private final List<byte[]> kept = new ArrayList<>();   // for the page, when it is back
+    private final Set<String> contacts = new HashSet<>();  // that the page has heard of
+    private final Set<String> strangers = new HashSet<>(); // for these it has read the contacts again
+    private long lookedAt;                     // when the radio was last asked for a message
+    private int watch;
     /** How wadamesh introduces itself; repeated when the link comes back without it. */
     byte[] query = {DEVICE_QUERY, 3}, start = {APP_START, 3, 0, 0, 0, 0, 0, 0, 'W', 'a', 'd', 'a'};
 
@@ -61,7 +75,7 @@ final class Relay {
     boolean present() { return claimed && inSight; }
     boolean isClaimed() { return claimed; }
 
-    static boolean isMessage(int code) { return code == 7 || code == 8 || code == 16 || code == 17 || code == 27; }
+    static boolean isMessage(int code) { return code == 7 || code == 8 || code == 16 || code == 17; }
 
     // ---- the link ----
 
@@ -70,6 +84,8 @@ final class Relay {
         forget();
         up = true;
         batteryAt = Long.MIN_VALUE;
+        lookedAt = out.now();
+        strangers.clear();
         if (introduced) return;
         todo.add(query);
         todo.add(start);
@@ -102,7 +118,8 @@ final class Relay {
         claimed = true;
         owed = false;
         kept.clear();
-        if (inSight) todo.clear();   // it introduces itself and fetches everything
+        contacts.clear();
+        if (inSight) { todo.clear(); watch(); }   // it introduces itself and fetches everything
     }
 
     /** The page was closed or loads anew. */
@@ -125,29 +142,94 @@ final class Relay {
         if (!claimed) return;
         List<byte[]> all = new ArrayList<>(kept);
         kept.clear();
-        for (byte[] f : all) out.toPage(f);
-        if (!up) { claimed = owed = false; out.pageLost(); return; }
+        for (byte[] f : all) give(f);
+        if (!up) {
+            while (!mail.isEmpty() && !unknown(mail.peek())) hand();   // these it can show without the radio
+            claimed = owed = false;
+            out.pageLost();
+            return;
+        }
         todo.clear();
-        if (owed && !mail.isEmpty()) deliver();
-        else nudge();
+        boolean waits = owed;
         owed = false;
+        watch();
+        if (waits && !mail.isEmpty()) deliver();
+        else nudge();
+    }
+
+    private void give(byte[] f) {
+        if (f[0] == CONTACT && f.length >= 33) contacts.add(key(f, 1));
+        out.toPage(f);
+    }
+
+    /** As long as somebody looks. */
+    private void watch() {
+        int mine = ++watch;
+        long since = out.now() - lookedAt;
+        out.later(() -> {
+            if (mine != watch || !present()) return;
+            if (mail.isEmpty()) look(LOOK_MS); else nudge();   // it stopped asking
+            watch();
+        }, (int) (since < LOOK_MS ? LOOK_MS - since : LOOK_MS));
+    }
+
+    private void look(long ms) {
+        if (!up || out.now() - lookedAt < ms) return;
+        want(NEXT_MESSAGE);
+        next();
+    }
+
+    private static String key(byte[] f, int at) {
+        StringBuilder s = new StringBuilder();
+        for (int i = at; i < at + 6; i++) s.append((char) (f[i] & 0xff));
+        return s.toString();
+    }
+
+    /** A direct message whose sender the page does not know. */
+    private boolean unknown(byte[] f) {
+        int at = sender(f);
+        return at > 0 && !contacts.contains(key(f, at));
+    }
+
+    private static int sender(byte[] f) {
+        int at = f[0] == 7 ? 1 : f[0] == 16 ? 4 : 0;
+        return f.length >= at + 6 ? at : 0;
+    }
+
+    /** The same, once for each sender: reading the contacts must help, or nothing does. */
+    private boolean fromStranger(byte[] f) { return unknown(f) && strangers.add(key(f, sender(f))); }
+
+    /** As after a lost link the page connects again, and reads the contacts before the messages. The link itself stays. */
+    private void readAgain() {
+        claimed = owed = false;
+        kept.clear();
+        List<Held> all = new ArrayList<>(held);
+        held.clear();
+        for (Held h : all) h.reply.fail("not connected");
+        if (theirs != NONE) orphan = true;
+        out.pageLost();
     }
 
     /** Let the page ask for what is in the mail, as if the radio had news. */
     private void nudge() { if (!mail.isEmpty()) out.toPage(new byte[]{(byte) WAITING}); }
 
     private void deliver() {
-        out.toPage(mail.take());
+        if (fromStranger(mail.peek())) readAgain(); else hand();
+    }
+
+    private void hand() {
+        give(mail.take());
         int mine = ++given;
         out.later(() -> { if (mine == given) mail.tidy(); }, SAVED_MS);
     }
 
     /** A command of the page. */
     void send(byte[] f, Bridge.Reply r) {
-        if (!up) { r.fail("not connected"); return; }
+        if (!up || !claimed) { r.fail("not connected"); return; }   // not claimed: a page that is leaving
         if (f.length == 0) { r.ok(""); return; }
         if (f[0] == DEVICE_QUERY) query = f.clone();
         if (f[0] == APP_START) start = f.clone();
+        if (f[0] == ADD_CONTACT && f.length >= 33) contacts.add(key(f, 1));
         if (f[0] == NEXT_MESSAGE && f.length == 1 && !mail.isEmpty()) {
             r.ok("");
             if (inSight) deliver(); else owed = true;
@@ -159,6 +241,7 @@ final class Relay {
 
     private void write(byte[] f, Bridge.Reply r) {
         theirs = f[0] & 0xff;
+        if (theirs == NEXT_MESSAGE) lookedAt = out.now();
         theirsAt = out.now();
         put(f, r);
     }
@@ -182,6 +265,7 @@ final class Relay {
 
     void tick() {
         if (!up || present()) return;
+        want(NEXT_MESSAGE);
         checkBattery();
         next();
     }
@@ -215,6 +299,7 @@ final class Relay {
         if (waitsForTheirs()) { retry(); return; }
         byte[] f = todo.remove();
         ours = f[0] & 0xff;
+        if (ours == NEXT_MESSAGE) lookedAt = out.now();
         int mine = ++turn;
         out.later(() -> { if (mine == turn && ours != NONE) { ours = NONE; next(); } }, ANSWER_MS);
         put(f, null);
@@ -242,12 +327,13 @@ final class Relay {
     void received(byte[] f) {
         if (!up || f.length == 0) return;
         int code = f[0] & 0xff;
+        if (code == DATA) { skip(); return; }
         if (ours != NONE && answers(ours, code)) {
             int was = ours;
             ours = NONE;
             if (isMessage(code)) {
                 mail.add(f);
-                if (present()) nudge();
+                if (present()) nudge();   // and the page asks for the others
                 else if (was == NEXT_MESSAGE) want(NEXT_MESSAGE);   // until there are none left
             }
             next();
@@ -264,13 +350,39 @@ final class Relay {
             if (asked && !present()) want(NEXT_MESSAGE);
         } else if (dropped) {
             // nobody waits for it any more
-        } else if (present()) out.toPage(f);
+        } else if (present()) {
+            if (fromStranger(f)) { mail.add(f); readAgain(); } else give(f);
+        }
         else if (code == WAITING) want(NEXT_MESSAGE);
         else if (claimed && code != RAW) {
+            if (code == ADVERT || code == MOVED) kept.removeIf(k -> Arrays.equals(k, f));   // wadamesh asks the radio again for each
             if (kept.size() == MAX_KEPT) kept.remove(0);
             kept.add(f.clone());
         }
-        if (!present()) checkBattery();
+        if (!present()) {
+            checkBattery();
+            if (code == RAW && mayBeMessage(f)) look(LOOK_AWAY_MS);   // the radio hears people talk: was it for us?
+        }
+        next();
+    }
+
+    /** A packet off the air: after the code and two bytes about the signal its header, with the kind in the middle. */
+    private static boolean mayBeMessage(byte[] f) {
+        int kind = f.length > 3 ? f[3] >> 2 & 15 : 0;
+        return kind == 2 || kind == 5;   // a direct text, a channel text
+    }
+
+    /** Whoever asked for the next message got this instead: ask again. */
+    private void skip() {
+        if (ours == NEXT_MESSAGE) { ours = NONE; want(NEXT_MESSAGE); }
+        else if (theirs == NEXT_MESSAGE) {
+            theirs = NONE;
+            if (orphan || !claimed) { orphan = false; want(NEXT_MESSAGE); }
+            else held.addFirst(new Held(new byte[]{NEXT_MESSAGE}, new Bridge.Reply() {
+                @Override public void ok(String v) { }
+                @Override public void fail(String why) { }
+            }));
+        }
         next();
     }
 }

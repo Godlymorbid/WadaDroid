@@ -162,6 +162,7 @@ class Bridge {
                 case "serialStart": radio.claim(r); break;
                 case "serialWrite": radio.sendBytes(Base64.decode(arg, Base64.DEFAULT), r); break;
                 case "serialClose": radio.closedByPage(); r.ok(""); break;
+                case "leaving": radio.pageGone(this); break;
                 case "keep": radio.setKeeps(arg.equals("on")); break;
                 case "alerts": radio.turnAlerts(); break;
                 case "widgets": WidgetPins.show(activity); break;

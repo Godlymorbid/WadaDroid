@@ -1,4 +1,4 @@
-// Changed for WadaDroid by tools/rename.mjs: the name in the messages people see.
+// Changed for WadaDroid by tools/rename.mjs: the name in the messages people see, and no demo.
 // wadamesh in the browser: the page side of web/platform/web_main.cpp.
 //
 //  - checks the page is cross-origin isolated (the build uses wasm threads, which need
@@ -529,16 +529,20 @@
   function restartUi(why) {
     running = false;
     setStatus(why, '', true);
-    try { if (M && M._wadaWebFlush) M._wadaWebFlush(); } catch (e) {}
-    persist(function () { location.reload(); });
+    window.wdLeaving(function () {
+      try { if (M && M._wadaWebFlush) M._wadaWebFlush(); } catch (e) {}
+      persist(function () { location.reload(); });
+    });
   }
   // Save what the running UI has, then boot the UI again into `next` (null = the demo).
   function switchTo(next) {
     lsSet(CHOICE_KEY, next);
     running = false;
-    setStatus(next ? 'Connecting to your node' : 'Back to the demo', '', true);
-    try { if (M && M._wadaWebFlush) M._wadaWebFlush(); } catch (e) {}
-    persist(function () { location.reload(); });
+    setStatus(next ? 'Connecting to your node' : 'Disconnecting', '', true);
+    window.wdLeaving(function () {
+      try { if (M && M._wadaWebFlush) M._wadaWebFlush(); } catch (e) {}
+      persist(function () { location.reload(); });
+    });
   }
   function nodeKeyFor(kind, arg) { var m = lsGet(NODES_KEY) || {}; return m[kind + '|' + arg] || ''; }
   function rememberNode(c) {
@@ -686,7 +690,6 @@
   if (choice) {
     $('btn-connect').textContent = 'Disconnect';
     $('btn-connect').classList.remove('primary');
-    $('btn-reset').hidden = true;
     setMode('wait', 'Connecting');
     var hint = document.querySelector('.hint');
     if (hint) hint.textContent = 'Mouse or finger = touch. Your keyboard types into the focused field, Enter sends, Esc goes back. ' +
@@ -707,6 +710,11 @@
         // A different node on the same cable / address: its own data dir, so the two
         // nodes' contacts and messages never mix. (The first time, the data this
         // session wrote moves there on the next start.)
+        // A node this phone knows from another kind of link has its chats there; what this session writes in
+        // node-new would be thrown away on the next start.
+        var known = false;
+        try { M.FS.stat(nodeDir(choice)); known = true; } catch (e) {}
+        if (first && known) switchTo(choice);
         if (!first) { toast('This is a different node: opening its own data.'); switchTo(choice); }
       } else if (name && choice.name !== name) {
         choice.name = name; lsSet(CHOICE_KEY, choice);
@@ -761,22 +769,13 @@
       p = null;
     }
     var back = document.createElement('button');
-    back.type = 'button'; back.className = 'btn'; back.textContent = 'Back to the demo';
+    back.type = 'button'; back.className = 'btn'; back.textContent = 'Disconnect';
     back.addEventListener('click', function () { switchTo(null); });
     if (p) box.appendChild(p);
     box.appendChild(back);
     box.hidden = false;
     layout();   // the box takes height from the stage: refit the screen below it
   }
-  $('btn-reset2').hidden = !!choice;
-  $('btn-reset2').addEventListener('click', function () { menuOpen(false); $('btn-reset').click(); });
-  $('btn-reset').addEventListener('click', function () {
-    if (!confirm('Reset the demo? Your messages, contacts and settings in this browser are deleted and the demo starts fresh.')) return;
-    resetting = true;
-    var u = new URL(location.href);
-    u.searchParams.set('reset', '1');
-    location.replace(u.toString());
-  });
   // ---- files: the UI's downloads + file picker (web/platform/WebFiles.cpp) -------------
   function download(bytes, name, type) {
     var url = URL.createObjectURL(new Blob([bytes], { type: type || 'application/octet-stream' }));
@@ -879,6 +878,7 @@
     if (!M || !M.FS) return;
     var FS = M.FS;
     resetting = true;   // nothing else writes or saves from here
+    window.wdLeaving();
     rmrf(FS, dataDir);
     FS.mkdir(dataDir);
     files.forEach(function (f) {
@@ -907,6 +907,7 @@
   });
 
   // ---- boot --------------------------------------------------------------------------------
+  if (!choice) { document.body.classList.add('wd-start'); return; }
   if (typeof WebAssembly !== 'object') {
     fatal('This phone cannot run WadaDroid', 'It needs WebAssembly. Any current Chrome, Edge, Firefox or Safari has it.');
     return;
@@ -974,7 +975,7 @@
       FS.syncfs(true, function (err) {
         if (err) {
           console.warn('[web] IndexedDB unavailable, running without saving', err);
-          toast('This browser does not allow saving here (private window?). The demo works, but resets on reload.');
+          toast('This browser does not allow saving here (private window?). WadaDroid works, but forgets everything when it restarts.');
         }
         try { prepareDataDirs(FS); } catch (e) { console.warn('[web] data dirs', e); }
         Mod.removeRunDependency('wada-idbfs');
@@ -1031,7 +1032,7 @@
         // esp_restart(): the UI flushed what a device flushes; save, then start over.
         running = false;
         setStatus('Restarting', '', true);
-        persist(function () { location.reload(); });
+        window.wdLeaving(function () { persist(function () { location.reload(); }); });
       },
     };
     createWadamesh(Mod).then(function (m) { M = m; }, function (e) {

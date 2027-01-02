@@ -227,6 +227,169 @@ public class RelayTest implements Relay.Out {
         assertEquals("[128:1]", page.toString());
     }
 
+    private static byte[] direct(int from) { byte[] f = new byte[20]; f[0] = 16; f[4] = (byte) from; return f; }
+    private static byte[] contact(int who) { byte[] f = new byte[40]; f[0] = 3; f[1] = (byte) who; return f; }
+    private static byte[] heard(int header) { return new byte[]{(byte) 0x88, 0, 0, (byte) header}; }
+
+    @Test public void aMessageNobodyToldOfIsFound() {
+        connected();
+        waiting.add(new byte[]{17, 1});               // the radio was too busy to say so
+        pass(Relay.LOOK_MS / 2); settle();
+        assertEquals("[]", page.toString());
+        pass(Relay.LOOK_MS / 2); settle();
+        assertEquals("[131]", page.toString());
+        pageSends(10);
+        assertEquals("[131, 17:1]", page.toString());
+        waiting.add(new byte[]{17, 2});
+        pass(Relay.LOOK_MS); settle();                // and it goes on looking
+        pageSends(10);
+        assertEquals("[131, 17:1, 131, 17:2]", page.toString());
+    }
+
+    @Test public void itIsFoundHalfAMinuteAfterTheLastQuestion() {
+        connected();
+        pass(Relay.LOOK_MS / 3); pageSends(10); settle();
+        page.clear();
+        waiting.add(new byte[]{17, 1});
+        pass(Relay.LOOK_MS * 2 / 3); settle();
+        assertEquals("[]", page.toString());
+        pass(Relay.LOOK_MS / 3); settle();
+        assertEquals("[131]", page.toString());
+    }
+
+    @Test public void outOfSightItLooksWhenPeopleTalkOnceAMinute() {
+        connected();
+        relay.inSight(false); settle();
+        asked.clear();
+        waiting.add(new byte[]{17, 1});
+        relay.received(heard(0x15)); settle();
+        assertEquals("[]", asked.toString());         // just looked
+        now += Relay.LOOK_AWAY_MS;
+        relay.received(heard(0x11)); settle();
+        assertEquals("[]", asked.toString());         // an advert
+        relay.received(heard(0x15)); settle();
+        assertEquals("[10, 10]", asked.toString());
+        assertEquals(1, mail.size());
+        relay.received(heard(0x09)); settle();
+        assertEquals(2, asked.size());
+    }
+
+    @Test public void aPageThatStoppedAskingIsToldAgain() {
+        connected();
+        relay.inSight(false); settle();
+        message(1); message(2); settle();
+        relay.inSight(true);
+        pageSends(10);
+        assertEquals("[131, 17:1]", page.toString());
+        pass(Relay.LOOK_MS);
+        assertEquals("[131, 17:1, 131]", page.toString());
+    }
+
+    @Test public void whatWadameshDoesNotKnowHoldsNothingUp() {
+        connected();
+        waiting.add(new byte[]{27, 1}); waiting.add(new byte[]{27, 2}); waiting.add(new byte[]{17, 3});
+        pageSends(10); settle();
+        assertEquals("[17:3]", page.toString());
+        assertEquals(1, replies);
+        relay.inSight(false); settle();
+        waiting.add(new byte[]{27, 4}); message(5); settle();
+        assertEquals(1, mail.size());
+        assertEquals(5, mail.peek()[1]);
+    }
+
+    @Test public void aMessageFromAStrangerWaitsUntilThePageHasReadTheContacts() {
+        connected();
+        relay.received(contact(1));
+        waiting.add(direct(1)); pageSends(10); settle();
+        assertEquals("[3:1, 16:0]", page.toString());
+        page.clear();
+        waiting.add(direct(2)); pageSends(10); settle();
+        assertEquals("[lost]", page.toString());      // the page connects again
+        assertEquals(1, mail.size());
+        relay.claim();
+        relay.received(contact(1)); relay.received(contact(2));
+        pageSends(10);
+        assertEquals("[lost, 3:1, 3:2, 16:0]", page.toString());
+        page.clear();
+        waiting.add(direct(3)); pageSends(10); settle();
+        relay.claim();
+        pageSends(10);                                // not among them even now: once is enough
+        assertEquals("[lost, 16:0]", page.toString());
+    }
+
+    @Test public void soDoesOneThatCameWhileThePageWasAway() {
+        connected();
+        relay.inSight(false); settle();
+        waiting.add(direct(4)); relay.received(new byte[]{(byte) 0x83}); settle();
+        relay.inSight(true);
+        pageSends(10);
+        assertEquals("[131, lost]", page.toString());
+        relay.claim();
+        relay.received(contact(4));
+        pageSends(10);
+        assertEquals("[131, lost, 3:4, 16:0]", page.toString());
+        assertTrue(mail.isEmpty());
+    }
+
+    @Test public void whatIsOnThePhoneShowsWithoutTheRadio() {
+        connected();
+        relay.received(contact(1));
+        relay.inSight(false); settle();
+        page.clear();
+        waiting.add(direct(1)); waiting.add(direct(2)); message(3); settle();
+        relay.lost();
+        relay.inSight(true);
+        assertEquals("[16:0, lost]", page.toString());   // the next one is from somebody new
+        assertEquals(2, mail.size());
+        assertFalse(relay.isClaimed());
+    }
+
+    @Test public void aContactThePageAddedItselfIsNoStranger() {
+        connected();
+        byte[] add = contact(6); add[0] = 9;
+        relay.send(add, reply); settle();
+        waiting.add(direct(6)); pageSends(10); settle();
+        assertEquals("[0, 16:0]", page.toString());
+    }
+
+    @Test public void whatComesWhileThePageLeavesIsForTheNextOne() {
+        connected();
+        message(1);
+        pageSends(10);                                // the page starts over before the answer is there
+        relay.pageGone(); settle();
+        message(2); settle();
+        pageSends(10);                                // it still runs for a moment
+        assertEquals("[131]", page.toString());
+        assertEquals(2, mail.size());
+        relay.claim();
+        pageSends(10); pageSends(10);
+        assertEquals("[131, 17:1, 17:2]", page.toString());
+    }
+
+    @Test public void theSameNewsIsKeptOnce() {
+        connected();
+        relay.inSight(false); settle();
+        for (int i = 0; i < 500; i++) relay.received(new byte[]{(byte) 0x80, (byte) (i % 5)});
+        relay.received(new byte[]{(byte) 0x81, 9});
+        relay.received(new byte[]{(byte) 0x82, 1});   // a receipt: two of them are two
+        relay.received(new byte[]{(byte) 0x82, 1});
+        relay.inSight(true);
+        assertEquals("[128:0, 128:1, 128:2, 128:3, 128:4, 129:9, 130:1, 130:1]", page.toString());
+    }
+
+    @Test public void waitsLongerForARadioThatComesAndGoes() {
+        assertEquals(0, Radio.triesAfter(60000, 6));   // it was a good link: try again at once
+        assertEquals(2, Radio.triesAfter(3000, 2));
+        assertEquals(3, Radio.triesAfter(3000, 9));    // 8 s and no more
+    }
+
+    @Test public void looksForTheInternetLessAndLessOften() {
+        assertEquals(5000, Net.waitMs(1, true));
+        assertEquals(15000, Net.waitMs(2, true));
+        assertEquals(60000, Net.waitMs(50, true));
+        assertEquals(60000, Net.waitMs(1, false));
+    }
+
     @Test public void aMessagePushedUnaskedIsKeptToo() {
         connected();
         relay.inSight(false); settle();
@@ -282,10 +445,10 @@ public class RelayTest implements Relay.Out {
         relay.inSight(false); settle();
         asked.clear();
         relay.tick(); settle();
-        assertEquals("[]", asked.toString());
+        assertEquals("[10]", asked.toString());       // and for messages that nobody told it of
         now += Relay.BATTERY_MS + 1;
         relay.tick(); settle();
-        assertEquals("[20]", asked.toString());
+        assertEquals("[10, 10, 20]", asked.toString());
     }
 
     @Test public void theMailSurvivesARestart() {

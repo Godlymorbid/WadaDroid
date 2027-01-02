@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Puts WadaDroid's name and logo where wadamesh's web build shows its own. Run once after copying a new build
+// Puts WadaDroid's name and logo where wadamesh's web build shows its own, and takes out its demo mesh: without a
+// radio the page stops before the engine, at a screen that asks for one (index.html). Run once after copying a new build
 // into app/src/main/assets/web:   node tools/rename.mjs
 // Not changed: addresses of wadamesh's servers and the names under which data is stored. Downloaded
 // languages get the same change while the app runs (Names.java), since they are looked up by the English text.
@@ -8,7 +9,7 @@ const web = new URL('../app/src/main/assets/web/', import.meta.url), at = f => n
 const stop = why => { throw new Error(why + ': nothing was written'); };
 
 // ---- the page
-const note = '// Changed for WadaDroid by tools/rename.mjs: the name in the messages people see.\n';
+const note = '// Changed for WadaDroid by tools/rename.mjs: the name in the messages people see, and no demo.\n';
 let app = readFileSync(at('app.js'), 'utf8');
 if (app.startsWith(note)) stop('already done');
 const swap = (from, to) => { const n = app.split(from).length - 1; if (n !== 1) stop(`"${from}" is there ${n} times`); app = app.replace(from, () => to); };
@@ -20,6 +21,28 @@ swap("'wadamesh stopped'", "'WadaDroid stopped'");
 swap("'Loading wadamesh'", "'Loading WadaDroid'");
 swap("' is not a wadamesh browser backup.'", "' is not a WadaDroid backup.'");
 swap("'wadamesh-browser-' + who", "'WadaDroid-' + who");
+
+// ---- no demo
+swap("  if (typeof WebAssembly !== 'object') {\n", "  if (!choice) { document.body.classList.add('wd-start'); return; }\n  if (typeof WebAssembly !== 'object') {\n");
+swap("'Connecting to your node' : 'Back to the demo'", "'Connecting to your node' : 'Disconnecting'");
+swap("back.textContent = 'Back to the demo'", "back.textContent = 'Disconnect'");
+swap('The demo works, but resets on reload.', 'WadaDroid works, but forgets everything when it restarts.');
+swap("    $('btn-reset').hidden = true;\n", '');
+const reset = app.indexOf("  $('btn-reset2').hidden"), after = app.indexOf('  // ---- files: ');
+if (reset < 0 || after < reset || after - reset > 900) stop('the reset button is not where it was');
+app = app.slice(0, reset) + app.slice(after);
+
+// ---- no message lost when the page starts over (android-bridge.js wdLeaving), or when a node comes by another kind of link
+swap("    running = false;\n    setStatus(why, '', true);\n    try { if (M && M._wadaWebFlush) M._wadaWebFlush(); } catch (e) {}\n    persist(function () { location.reload(); });\n",
+  "    running = false;\n    setStatus(why, '', true);\n    window.wdLeaving(function () {\n      try { if (M && M._wadaWebFlush) M._wadaWebFlush(); } catch (e) {}\n      persist(function () { location.reload(); });\n    });\n");
+swap("    running = false;\n    setStatus(next ? 'Connecting to your node' : 'Disconnecting', '', true);\n    try { if (M && M._wadaWebFlush) M._wadaWebFlush(); } catch (e) {}\n    persist(function () { location.reload(); });\n",
+  "    running = false;\n    setStatus(next ? 'Connecting to your node' : 'Disconnecting', '', true);\n    window.wdLeaving(function () {\n      try { if (M && M._wadaWebFlush) M._wadaWebFlush(); } catch (e) {}\n      persist(function () { location.reload(); });\n    });\n");
+swap("        setStatus('Restarting', '', true);\n        persist(function () { location.reload(); });\n",
+  "        setStatus('Restarting', '', true);\n        window.wdLeaving(function () { persist(function () { location.reload(); }); });\n");
+swap("    resetting = true;   // nothing else writes or saves from here\n",
+  "    resetting = true;   // nothing else writes or saves from here\n    window.wdLeaving();\n");
+swap("        if (!first) { toast(",
+  "        // A node this phone knows from another kind of link has its chats there; what this session writes in\n        // node-new would be thrown away on the next start.\n        var known = false;\n        try { M.FS.stat(nodeDir(choice)); known = true; } catch (e) {}\n        if (first && known) switchTo(choice);\n        if (!first) { toast(");
 
 // ---- the logo while the page loads: wadamesh's two squares, the first without its top, the second with an upright: WD
 let logo = readFileSync(at('wadamesh-mark.svg'), 'utf8').replace('aria-label="WADAMESH"', 'aria-label="WadaDroid"');

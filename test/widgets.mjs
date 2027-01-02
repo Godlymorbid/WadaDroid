@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The home-screen widgets, fed by wadamesh's mock node over Wi-Fi. See lib.mjs. Needs the mock node.
-import { plane, screen, texts, press, home, shows, app, pin, emptyHome, attach, leave, sh, sleep, check, must, finish, js, until, tapEl, shot, running, fresh, connected, mode } from './lib.mjs';
+import { plane, screen, texts, press, home, shows, app, pin, emptyHome, attach, leave, sh, sleep, check, must, finish, js, until, tapEl, shot, running, fresh, connected, mode, started } from './lib.mjs';
 
 process.on('exit', () => { try { plane(false); } catch {} });
 
 plane(false);
-await emptyHome(); await fresh(); must('the UI starts', await running()); await sleep(1500); await leave('Skip');
-await js('wadamesh.persist()');
+await emptyHome(); await fresh(); must('it asks for a radio', await started()); await sleep(1500);
 const files = () => { try { return sh('shell', 'run-as app.wadadroid ls files/mesh'); } catch { return ''; } };
-check('the demo leaves nothing for the widgets', !files().includes('.json'), files());
+check('without a radio there is nothing for the widgets', !files().includes('.json'), files());
 
-await tapEl('#btn-connect'); await sleep(700);
+await tapEl('#wd-connect'); await sleep(700);
 await js(`document.getElementById('ws-host').value='10.0.2.2:${process.env.MOCK_PORT ?? 18765}'`);
 await tapEl('[data-kind="ws"]');
 must('connected over Wi-Fi', await connected('Wi-Fi'), await mode());

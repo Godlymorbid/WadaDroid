@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Fingers and the phone's keyboard, on the demo: Back swipes, fields, the send arrow. See lib.mjs.
-import { leave, keyboard, sh, sleep, check, must, finish, js, until, tapCss, tapText, tapEl, shot, running, fresh, cdp } from './lib.mjs';
+// Fingers and the phone's keyboard, on the mock node: Back swipes, fields, the send arrow. See lib.mjs.
+import { keyboard, sh, sleep, check, must, finish, js, until, tapCss, tapText, tapEl, shot, started, node, fresh, cdp } from './lib.mjs';
 
 sh('shell', 'cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural');
 sh('shell', 'settings put secure show_ime_with_hard_keyboard 1');
@@ -13,11 +13,24 @@ const is = async want => keyboard() === want && (await kb() > 150) === want;
 const settled = async want => { for (let i = 0; i < 20 && !await is(want); i++) await sleep(200); await sleep(700); return is(want); };
 
 await fresh();
-must('the UI starts', await running()); await sleep(1500);
-const born = await js('performance.timeOrigin'), bar = await js(`document.querySelector('.bar').offsetHeight`);
+must('it asks for a radio', await started()); await sleep(1500);
+const born = await js('performance.timeOrigin');
 
-// the first-run name field is near the top: it must stay in view
-must('setup opens', await leave('Get Started'));
+// a node's address
+await tapEl('#wd-connect'); await sleep(700);
+await tapEl('#ws-host');
+check('the address field opens the keyboard', await settled(true)); await sleep(1500); shot('t-address');
+check('the page did not start over', await js('performance.timeOrigin') === born && await js(`document.getElementById('connect-dlg').open`));
+check('the address field is above the keyboard', await js(`document.getElementById('ws-host').getBoundingClientRect().bottom`) < await js('innerHeight') - await kb());
+sh('shell', 'input keyevent BACK'); await settled(false);
+await js(`document.getElementById('connect-dlg').close()`);
+
+// on a node, into the chats
+await node(); await sleep(9000);   // its last message comes after 8 s
+const bar = await js(`document.querySelector('.bar').offsetHeight`);
+
+// a field near the top must stay in view
+await tapCanvas(324, 697); await sleep(1500); await tapText('Profile'); await sleep(1500);
 const field = await until(`(()=>{const m=wadamesh._m(), c=document.getElementById('screen'); for(let y=60;y<c.height;y+=4) if(m._wadaWebTextareaAt(c.width>>1,y)) return y+8; return 0})()`, 5000);
 if (check('the name field is there', field)) {
   await tapCanvas(180, field);
@@ -27,32 +40,30 @@ if (check('the name field is there', field)) {
   sh('shell', 'input keyevent BACK'); await settled(false);
 }
 
-// a node's address
-await tapEl('#btn-connect'); await sleep(700);
-await tapEl('#ws-host');
-check('the address field opens the keyboard', await settled(true)); await sleep(1500); shot('t-address');
-check('the page did not start over', await js('performance.timeOrigin') === born && await js(`document.getElementById('connect-dlg').open`));
-check('the address field is above the keyboard', await js(`document.getElementById('ws-host').getBoundingClientRect().bottom`) < await js('innerHeight') - await kb());
-sh('shell', 'input keyevent BACK'); await settled(false);
-await js(`document.getElementById('connect-dlg').close()`);
-
-// past the setup, into the chats
-await fresh(); must('the UI starts again', await running()); await sleep(1500);
-must('setup can be skipped', await leave('Skip'));
 const keys = `(()=>{const M=wadamesh._m(); if(window.__p) return; window.__p=[]; window.__back=0; const P=M._wadaWebPointer, K=M._wadaWebKey;
   M._wadaWebPointer=(d,x,y)=>{__p.push(d); return P(d,x,y)}; window.__key=K; M._wadaWebKey=k=>{ if(k===27) {__back++; return} return K(k) }})()`;
 await js(keys);   // Back is counted here, not done, so what is left is what the finger did
-const chat = () => js(`!!wadamesh.findText('Routed')`);
-const list = async () => { for (let i = 0; i < 3; i++) { await js('__key(27)'); await sleep(350); } await tapCanvas(35, 696); await sleep(1300); await js('__p.length=0; __back=0'); };
+// Alice's row is the one that gets tapped. In her chat her name is at the top; the list below it is still found.
+const alice = () => js(`(wadamesh.findText('Alice')||[0,0])[1]`);
+const chat = async () => { const y = await alice(); return y > 0 && y < 50; };
+// wadamesh can miss a tap while its home page draws itself anew.
+const list = async () => {
+  for (let n = 0; n < 4; n++) {
+    for (let i = 0; i < 3; i++) { await js('__key(27)'); await sleep(350); }
+    await tapCanvas(35, 696); await sleep(1300);
+    if (await alice() > 50) break;
+  }
+  await js('__p.length=0; __back=0');
+};
 await list();
-must('the chat list is open', await js(`!!wadamesh.findText('Sanne')`) && !await chat());
-const y = 700;
+must('the chat list is open', await alice() > 50);
+const y = 643;
 for (const [side, from, to] of [['left', 45, 460], ['right', 1035, 620]]) {
   await list(); swipe(from, y, to, y, 220); await until('__back>0', 5000); await sleep(600);
   check(`a Back swipe from the ${side} is only Back`, await js('__back===1 && __p.length===0') && !await chat(), await js('[__back,String(__p)]'));
 }
 // A busy Android claims the swipe late: the cancel comes after a while, or not before the finger is up.
-const touch = (type, x) => cdp('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y: 260 }] });
+const touch = (type, x) => cdp('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y: 214 }] });
 for (const [name, wait, end] of [['cancelled late', 700, 'touchCancel'], ['never cancelled', 0, 'touchEnd']]) {
   await list(); await touch('touchStart', 15);
   for (const x of [30, 60, 100, 140]) { await touch('touchMove', x); await sleep(20); }
@@ -63,7 +74,7 @@ await list(); await touch('touchStart', 15); await sleep(80); await touch('touch
 check('but a tap there is one', await js('String(__p)') === '1,0', await js('String(__p)'));
 await list(); swipe(1040, 1300, 1036, y, 300); await sleep(900);
 check('a scroll at the edge still works', await js('__p.length>4 && __p.at(-1)===0') && !await chat());
-await list(); swipe(1040, y, 1040, y, 90); await sleep(1500);
+await list(); swipe(1040, y, 1040, y, 140); await sleep(1500);
 must('a tap at the edge still opens the chat', await chat());
 
 const full = await js('innerHeight');

@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The app itself: start, bundled page, Store and map, Wi-Fi node, typing, restart. See lib.mjs.
-import { sh, sleep, check, must, finish, js, until, tapCss, tapEl, tapText, shot, running, restart, fresh, mode, connected } from './lib.mjs';
+import { sh, sleep, check, must, finish, js, until, tapCss, tapEl, tapText, press, shot, running, restart, fresh, mode, connected, started } from './lib.mjs';
 
 await fresh();
-must('UI starts', await running());
+must('it asks for a radio', await started()); shot('1-start');
+check('with one button, and no demo', await js(`[...document.querySelectorAll('header .btn')].filter(b=>b.offsetWidth).length===1 && !/demo/i.test(document.documentElement.outerHTML)`));
+check('and nothing of wadamesh runs yet', await js(`!window.wadamesh && !document.querySelector('canvas').offsetWidth`));
 check('secure context (location)', await js('isSecureContext'));
 check('Bluetooth offered', await js('!!navigator.bluetooth'));
 check('Store catalog', await js(`fetch('fw/apps/apps.json').then(r=>r.json()).then(j=>j.apps.length)`) > 50);
 check('map tile', await js(`fetch('tiles/6/17/23.jpg').then(r=>r.ok&&r.blob()).then(b=>b.size>1000)`));
 check('other paths refused', await js(`fetch('fw/other').then(r=>r.status)`) === 404);
 
-await tapEl('#btn-connect');
+await tapEl('#wd-connect');
 must('a real tap opens Connect', await until(`document.getElementById('connect-dlg').open`, 5000));
 await sleep(500); shot('2-connect');
 await js(`document.getElementById('ws-host').value='10.0.2.2:${process.env.MOCK_PORT ?? 18765}'`);
@@ -40,4 +42,8 @@ await sleep(600); shot('7-typed');
 sh('shell', 'input', 'keyevent', 'ENTER');
 check('the message is answered', await until(`wadamesh.persist().then(()=>wadamesh.findInStorage('mock reply').length)`, 12000));
 shot('8-sent');
+sh('shell', 'input', 'keyevent', 'BACK'); await sleep(1200);
+await tapEl('#btn-connect'); await sleep(1200);
+check('Disconnect asks first', await press('Disconnect'));
+check('and then it asks for a radio again', await started()); shot('9-start');
 finish();

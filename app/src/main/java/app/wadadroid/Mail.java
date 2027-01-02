@@ -38,7 +38,7 @@ final class Mail {
         while (at + 2 <= b.length) {
             int n = (b[at] & 0xff) | (b[at + 1] & 0xff) << 8;
             if (n == 0 || at + 2 + n > b.length) break;   // cut off while it was written
-            waiting.add(java.util.Arrays.copyOfRange(b, at + 2, at + 2 + n));
+            if (b[at + 2] != Relay.DATA) waiting.add(java.util.Arrays.copyOfRange(b, at + 2, at + 2 + n));   // 0.6.0 kept these
             at += 2 + n;
         }
         if (at != b.length) write();   // or what is added later could not be read
@@ -62,6 +62,8 @@ final class Mail {
             out.getFD().sync();
         } catch (IOException e) { broken = true; }   // a full phone: they are still here in memory
     }
+
+    byte[] peek() { return waiting.peek(); }
 
     /** The oldest one, or null. */
     byte[] take() {

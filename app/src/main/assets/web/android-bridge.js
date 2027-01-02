@@ -479,6 +479,7 @@
 
     var edits = false;
     var wait = setInterval(function () {
+      if (document.body.classList.contains('wd-start')) { clearInterval(wait); return; }
       if (!m) {
         if (!window.wadamesh || !wadamesh.running()) return;
         m = wadamesh._m();
@@ -575,6 +576,7 @@
     })();
   }
   var tilesWait = setInterval(function () {
+    if (document.body.classList.contains('wd-start')) clearInterval(tilesWait);   // no radio: wadamesh does not run
     if (!window.wadamesh || !wadamesh.running()) return;
     clearInterval(tilesWait);
     tilesOnPhone(wadamesh._m().FS);
@@ -588,9 +590,17 @@
       return !!c && c.kind === 'ws' && c.arg === String(url);
     } catch (e) { return false; }
   }
+  // A busy radio can fail to say that a message waits: now and then wadamesh asks without that, as if it had
+  // (Relay.java does it for Bluetooth and USB).
+  var WAITING = new Uint8Array([0x83]).buffer;
   // Bluetooth and USB pass through Java anyway. A Wi-Fi link lives in the page: Java gets a copy.
   function tellWidgets(s) {
-    s.addEventListener('open', function () { toNode = s; N.wsLink(true); });
+    var look = 0;
+    s.addEventListener('open', function () {
+      toNode = s; N.wsLink(true);
+      look = setInterval(function () { s.dispatchEvent(new MessageEvent('message', { data: WAITING })); }, 30000);
+    });
+    s.addEventListener('close', function () { clearInterval(look); });
     s.addEventListener('close', function () { if (toNode === s) { toNode = null; N.wsLink(false); } });
     s.addEventListener('message', function (e) {
       if (toNode === s && e.data instanceof ArrayBuffer) N.wsData(false, b64(new Uint8Array(e.data)));
@@ -612,6 +622,16 @@
   };
   window.WebSocket.prototype = RealSocket.prototype;
   ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach(function (k) { window.WebSocket[k] = RealSocket[k]; });
+
+  // The page has saved and starts over, for another radio or another size. A radio hands each message over only
+  // once: from here on they are for the next page. The last ones are still on their way into wadamesh, so it gets a
+  // moment before it saves for the last time.
+  window.wdLeaving = function (then) {
+    N.call(0, 'leaving', '');
+    if (toNode) toNode.close();
+    wake.data();
+    if (then) setTimeout(then, 400);
+  };
 
   // ---- Android's Back: what the page has open, else wadamesh's own Back key. When that changes
   // nothing on the screen there is nothing left to go back to. -------------------------------
@@ -637,8 +657,9 @@
     new MutationObserver(shorten).observe(mode, { childList: true, characterData: true, subtree: true });
     shorten();
     connect.addEventListener('click', function (e) {
-      if (e.isTrusted && connect.textContent === 'Disconnect' && !confirm('Disconnect from your node? The app goes back to the demo. What it keeps for your node stays.')) e.stopImmediatePropagation();
+      if (e.isTrusted && connect.textContent === 'Disconnect' && !confirm('Disconnect from your node? What the app keeps for it stays on this phone.')) e.stopImmediatePropagation();
     }, true);
+    document.getElementById('wd-connect').addEventListener('click', function () { connect.click(); });
     function item(id, op, arg) {
       document.getElementById(id).addEventListener('click', function () { document.body.click(); N.call(0, op, arg ? arg() : ''); });
     }
@@ -656,8 +677,8 @@
     var keep = document.getElementById('wd-keep'), keeps = keep.querySelector('span');
     function showKeep() {
       keep.hidden = !N.hasBle() && !N.hasUsb();
-      keeps.textContent = N.keeps() === 'on' ? 'On: messages, widgets and wallpaper stay up to date, with a quiet notification'
-        : 'Off: messages, widgets and wallpaper are updated only while the app is open';
+      keeps.textContent = N.keeps() === 'on' ? 'On: messages keep coming in while the app is closed, with a quiet notification'
+        : 'Off: the radio is let go half a minute after you leave the app';
     }
     var alerts = document.getElementById('wd-alerts'), says = alerts.querySelector('span');
     function showAlerts() {

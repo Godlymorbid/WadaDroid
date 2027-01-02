@@ -12,8 +12,8 @@ android {
         applicationId = 'app.wadadroid'
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = '0.6.0'
+        versionCode = 8
+        versionName = '0.7.0'
     }
     buildFeatures { buildConfig = true }
     // R8: a smaller download. What only the page calls, and what Android finds by name, is kept by its own rules.

@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <title>WadaDroid</title>
-<meta name="description" content="A touch UI for MeshCore, on a demo mesh or your own node.">
+<meta name="description" content="A touch UI for your MeshCore radio.">
 <meta name="theme-color" content="#000400">
 <link rel="icon" href="wadamesh-mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="app.css?v=2711c8949890">
@@ -19,23 +19,25 @@
 <link rel="preload" href="nt/wadamesh.wasm?v=2711c8949890" as="fetch" crossorigin>
 </head>
 <body>
+<script>   // no radio chosen yet (as in app.js, but before anything is drawn)
+try { if (!/^(web-serial|ble|ws)$/.test(JSON.parse(localStorage.getItem('wadamesh.backend')).kind)) throw 0; }
+catch (e) { document.body.classList.add('wd-start'); }
+</script>
 <header class="bar">
   <span class="brand">
     <img src="mark-still.svg" alt="WadaDroid" width="30" height="20"><span>WadaDroid</span>
   </span>
-  <span id="mode" class="badge" title="A scripted neighbourhood: nothing you send leaves this phone">Demo</span>
+  <span id="mode" class="badge wait">Not connected</span>
   <span class="spacer"></span>
   <button id="btn-pair" class="btn" type="button" hidden>Reconnect</button>
   <button id="btn-connect" class="btn primary" type="button">Connect</button>
-  <button id="btn-reset" class="btn" type="button" title="Reset demo data">Reset<span class="wide"> demo data</span></button>
   <div class="more">
     <button id="btn-more" class="btn icon" type="button" aria-label="More" title="More" aria-haspopup="menu" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
     </button>
     <div id="more-menu" class="menu" role="menu" hidden>
-      <button id="btn-backup" type="button" role="menuitem">Back up this app<span>Everything this page keeps for the demo or your node, as one file</span></button>
+      <button id="btn-backup" type="button" role="menuitem">Back up this app<span>Everything it keeps for your node, as one file</span></button>
       <button id="btn-restore" type="button" role="menuitem">Restore a backup<span>Replaces what this page keeps, then restarts</span></button>
-      <button id="btn-reset2" type="button" role="menuitem">Reset demo data<span>The demo starts fresh</span></button>
       <button id="wd-maps" type="button" role="menuitem">Offline maps<span>Map files for where there is no internet</span></button>
       <button id="wd-widgets" type="button" role="menuitem">Add a widget<span>Radar, map, messages, weather and more on your home screen</span></button>
       <button id="wd-wallpaper" type="button" role="menuitem">Radar wallpaper<span>The nodes around you behind your home screen: colors, names, animation</span></button>
@@ -52,6 +54,14 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
   </button>
 </header>
+
+<section id="wd-start">
+  <img src="mark-still.svg" alt="" width="132" height="88">
+  <h1>Connect your radio</h1>
+  <p>Your chats, map and tools show up here once a MeshCore companion radio is connected.</p>
+  <button id="wd-connect" class="btn primary" type="button">Connect</button>
+  <p class="how">Bluetooth, USB cable or Wi-Fi</p>
+</section>
 
 <main id="stage">
   <div id="frame">
@@ -73,7 +83,7 @@
 <dialog id="connect-dlg" aria-labelledby="connect-title">
   <form method="dialog">
     <h2 id="connect-title">Connect your node</h2>
-    <p class="lead">Run this UI on your own MeshCore companion node instead of the demo.
+    <p class="lead">Use WadaDroid with your own MeshCore companion node.
       Its contacts, channels and messages stay on the node and in this app.</p>
     <div class="choices">
       <button class="choice" type="button" data-kind="web-serial" hidden>

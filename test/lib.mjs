@@ -65,6 +65,15 @@ const running = () => until('window.wadamesh && wadamesh.running()', 45000);
 const restart = () => { sh('shell', 'am', 'force-stop', 'app.wadadroid'); sh('shell', 'am', 'start', '-W', '-n', 'app.wadadroid/.MainActivity'); return attach(); };
 // Close it before clearing it: Android kills a cleared task a little later, and would hit the new one.
 const fresh = async () => { sh('shell', 'am', 'force-stop', 'app.wadadroid'); await sleep(1000); sh('shell', 'pm', 'clear', 'app.wadadroid'); await sleep(1000); return restart(); };
+/** The screen that asks for a radio. Nothing of wadamesh runs then. */
+const started = () => until("document.readyState==='complete' && document.body.classList.contains('wd-start') && !window.wadamesh", 30000);
+const MOCK = '10.0.2.2:' + (process.env.MOCK_PORT ?? 18765);
+/** A cleared app that is set to use the mock node, and wadamesh running. */
+async function node() {
+  await fresh(); must('it asks for a radio', await started());
+  await js(`localStorage.setItem('wadamesh.backend', JSON.stringify({kind:'ws', arg:'ws://${MOCK}/'})); setTimeout(() => location.reload(), 50); 1`);
+  must('the UI starts', await running()); must('on the mock node', await connected('Wi-Fi'), await mode());
+}
 const mode = () => js(`document.getElementById('mode').textContent`);
 const connected = via => until(`/Connected: (Mock|Test) Node over ${via}/i.test(document.getElementById('mode').textContent)`, 20000);
 // Again until it has worked: right after a start the UI misses some taps.
@@ -96,13 +105,13 @@ async function emptyHome() {
   sh('shell', 'pm clear ' + launcher); sh('shell', 'input keyevent HOME'); await sleep(4000);
 }
 /** The app, connected to the radio in software, without any widget. */
-async function withRadio(port) {
-  await emptyHome(); await fresh(); await running();
-  sh('shell', `run-as app.wadadroid sh -c 'echo 10.0.2.2:${port} > files/test-radio'`);
+async function withRadio(port, host = '10.0.2.2') {
+  await emptyHome(); await fresh(); await started();
+  sh('shell', `run-as app.wadadroid sh -c 'echo ${host}:${port} > files/test-radio'`);
   sh('shell', 'pm grant app.wadadroid android.permission.POST_NOTIFICATIONS');
-  await restart(); must('the UI starts', await running()); await sleep(1500); await leave('Skip');
-  await tapEl('#btn-connect'); await sleep(700); await tapEl('[data-kind="ble"]');
-  must('connected', await connected('Bluetooth'), await mode());
+  await restart(); must('it asks for a radio', await started());
+  await tapEl('#wd-connect'); await sleep(700); await tapEl('[data-kind="ble"]');
+  must('connected', await connected('Bluetooth'), await mode()); await sleep(1500); await leave('Skip');
 }
 /** Puts a widget on the home screen the way a user does it from the app. */
 async function pin(name) {
@@ -112,4 +121,4 @@ async function pin(name) {
   await sleep(1200);
   return ok;
 }
-export { plane, screen, texts, press, home, shows, app, pin, emptyHome, withRadio, leave, keyboard, attach, sh, sleep, check, must, finish, js, cdp, until, tapCss, tapText, tapEl, shot, running, restart, fresh, mode, connected };
+export { started, node, MOCK, plane, screen, texts, press, home, shows, app, pin, emptyHome, withRadio, leave, keyboard, attach, sh, sleep, check, must, finish, js, cdp, until, tapCss, tapText, tapEl, shot, running, restart, fresh, mode, connected };

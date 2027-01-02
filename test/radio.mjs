@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The radio stays connected for the widgets while the app is left, swiped away or out of range, and no
+// The radio stays connected while the app is left, swiped away or out of range, and no
 // message is lost. See lib.mjs and softradio.mjs. Needs no mock node.
 import { screen, press, home, shows, app, pin, attach, sh, sleep, check, must, finish, js, until, tapEl, shot, running, withRadio } from './lib.mjs';
 import { SoftRadio } from './softradio.mjs';
@@ -15,8 +15,15 @@ const count = t => js(`wadamesh.findInStorage(${JSON.stringify(t)}).length`);
 await withRadio(PORT);
 radio.post('Ana: first before');
 check('a message reaches wadamesh', await stored('first before'));
-check('without a widget nothing stays behind', !service());
+check('the radio is kept without being asked', await when(service));
+await js(`WadaNative.call(0, 'keep', 'off')`); check('unless that is turned off', await when(() => !service()));
+await home(); await sleep(8000);
+check('back within moments it would still be connected', radio.linked);
+check('but then the radio is free for other apps', await when(() => !radio.linked, 50000));
+await app(); await attach(); await running();
+check('opening the app connects again', await on() && radio.linked);
 
+await js(`WadaNative.call(0, 'keep', 'on')`);
 must('the messages widget is added', await pin('Mesh messages'));
 check('now the radio is kept', await when(service));
 await app(); await tapEl('#btn-more'); await sleep(600);
@@ -44,6 +51,11 @@ radio.post('Ana: fourth out of range');
 radio.away(false);
 check('it connects again by itself', await when(() => radio.linked, 90000));
 check('and fetches what was missed', await shows(/fourth out of range/, 20000)); shot('r-back');
+
+radio.brief = 3000; for (const s of radio.sockets) s.destroy();
+await sleep(5000); radio.links = 0; await sleep(50000);
+check('a radio that comes and goes is not asked every few seconds', radio.links >= 3 && radio.links <= 7, radio.links + ' links in 50 s');
+radio.brief = 0; check('and it stays once it can', await when(() => radio.linked, 30000) && !await when(() => !radio.linked, 6000));
 
 await app(); await attach(); must('the app opens', await running());
 check('wadamesh connects to the kept link', await on());

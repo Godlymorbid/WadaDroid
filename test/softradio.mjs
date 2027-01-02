@@ -13,7 +13,9 @@ const now = () => Math.floor(Date.now() / 1000);
 export class SoftRadio {
   name = 'Test Node'; lat = 52.37; lon = 4.89; millivolts = 3980;
   contacts = []; channels = ['Public', '#hiking']; waiting = []; asked = [];
-  near = true; sockets = new Set();
+  near = true; sockets = new Set(); links = 0;
+  busy = false;   // it takes messages in, but has no room to say so
+  brief = 0;   // ms: at the edge of its range, each link ends after this long
 
   constructor(port) {
     this.server = createServer(s => this.#serve(s)).listen(port, '127.0.0.1');
@@ -32,11 +34,14 @@ export class SoftRadio {
   /** A channel post: kept until the app fetches it, and handed over once. */
   post(text, channel = 0) {
     this.waiting.push(Buffer.concat([Buffer.from([17, 24, 0, 0, channel, 1, 0]), u32(now()), Buffer.from(text)]));
-    this.send([0x83]);
+    this.#tell();
   }
+  /** What some tool sends over a channel. */
+  data(channel = 0) { this.waiting.push(Buffer.from([27, 24, 0, 0, channel, 0, 1, 0, 4, 1, 2, 3, 4])); this.#tell(); }
+  #tell() { if (!this.busy) this.send([0x83]); }
   direct(name, text) {
     this.waiting.push(Buffer.concat([Buffer.from([16, 28, 0, 0]), key(name).subarray(0, 6), Buffer.from([1, 0]), u32(now()), Buffer.from(text)]));
-    this.send([0x83]);
+    this.#tell();
   }
   /** Heard straight from a node, with this signal in dB. */
   advert(name, snr) {
@@ -49,7 +54,8 @@ export class SoftRadio {
   #serve(s) {
     s.on('error', () => {});
     if (!this.near) { s.destroy(); return; }
-    this.sockets.add(s);
+    this.sockets.add(s); this.links++;
+    if (this.brief) setTimeout(() => { if (this.brief) s.destroy(); }, this.brief);
     s.on('close', () => this.sockets.delete(s));
     s.write('!');
     let kept = Buffer.alloc(0);

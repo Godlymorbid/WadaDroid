@@ -17,8 +17,8 @@ import android.os.PowerManager;
 import android.util.Log;
 
 /**
- * Keeps the app running, with a quiet notification, while it holds a radio for the widgets: Android
- * stops an app about a minute after it was left. The work itself is done by {@link Radio}.
+ * Keeps the app running, with a quiet notification, while it holds a radio: Android stops an app about a minute
+ * after it was left. Bluetooth and USB need no network, so neither does this. The work itself is done by {@link Radio}.
  */
 public class RadioService extends Service {
     private static final String CHANNEL = "radio", STOP = "app.wadadroid.STOP";

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A message that just arrived must survive leaving the app and Android killing it later.
 // Needs a freshly started mock node (it hands out its waiting messages once). See lib.mjs.
-import { sh, sleep, must, check, finish, js, until, tapEl, running, restart, fresh, connected } from './lib.mjs';
+import { sh, sleep, must, check, finish, js, until, tapEl, running, restart, fresh, connected, started } from './lib.mjs';
 
 await fresh();
-must('UI starts', await running());
-await tapEl('#btn-connect');
+must('it asks for a radio', await started());
+await tapEl('#wd-connect');
 must('Connect opens', await until(`document.getElementById('connect-dlg').open`, 5000));
 await js(`document.getElementById('ws-host').value='10.0.2.2:${process.env.MOCK_PORT ?? 18765}'`);
 await tapEl('[data-kind="ws"]');

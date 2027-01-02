@@ -2,7 +2,7 @@
 // wadamesh's own Bluetooth and USB code through assets/web/android-bridge.js. An emulator has no
 // radio, so the native side is replaced by one that relays to the mock node: this does NOT
 // test BleLink.java or UsbLink.java, which need a real phone and radio. See lib.mjs.
-import { sh, check, must, finish, js, cdp, running, restart, fresh, mode, connected, until } from './lib.mjs';
+import { sh, check, must, finish, js, cdp, running, restart, fresh, mode, connected, until, started } from './lib.mjs';
 
 const fake = `(() => {
   let ws, serial = false;
@@ -26,12 +26,12 @@ const fake = `(() => {
 })()`;
 
 await fresh();
-must('UI starts', await running());
+must('it asks for a radio', await started());
 await cdp('Page.enable', {});
 await cdp('Page.addScriptToEvaluateOnNewDocument', { source: fake });
 await js('location.reload()').catch(() => {});
 await until('!!window.WadaNative && !!WadaNative.drop');
-must('restarts on the fake native side', await running());
+must('restarts on the fake native side', await started());
 for (const [kind, via] of [['ble', 'Bluetooth'], ['web-serial', 'USB']]) {
   await js(`document.querySelector('[data-kind="${kind}"]').click()`);
   must(`connected over ${via}`, await connected(via), await mode());
@@ -39,7 +39,6 @@ for (const [kind, via] of [['ble', 'Bluetooth'], ['web-serial', 'USB']]) {
   check(`${via}: a lost link is noticed`, await until(`/Reconnecting/i.test(document.getElementById('mode').textContent)`, 5000));
   check(`${via}: and comes back`, await connected(via), await mode());
   await js(`document.getElementById('btn-connect').click()`);
-  await until(`/^Demo/i.test(document.getElementById('mode').textContent)`);
-  await running();
+  check(`${via}: Disconnect lets it go`, await started());
 }
 finish();

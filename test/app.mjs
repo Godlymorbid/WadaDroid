@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The Android side of the app: start-up, Back, the menu, turning, map files. See lib.mjs.
+// The Android side of the app: start-up, Back, the menu, turning, map files. See lib.mjs. Needs the mock node.
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { leave, sh, sleep, check, must, finish, js, until, tapEl, shot, running, fresh, restart } from './lib.mjs';
+import { leave, sh, sleep, check, must, finish, js, until, tapEl, shot, running, started, node, fresh, restart } from './lib.mjs';
 
 const top = () => sh('shell', 'dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity"');
 const here = () => top().includes('app.wadadroid');
@@ -29,8 +29,16 @@ const put = db.prepare('INSERT INTO tiles VALUES(?,?,?,?)');
 put.run(5, 3, 31 - 7, pic(256)); put.run(5, 4, 31 - 7, pic(512));   // rows count from the bottom
 db.close();
 
-await fresh();
-must('the UI starts', await running()); await sleep(2500);
+// before there is a radio
+await fresh(); must('it asks for a radio', await started()); await sleep(1500); shot('a-start');
+await tapEl('#btn-more'); await sleep(500);
+check('the menu leaves out what needs one', await js(`['btn-backup','btn-restore'].every(i=>!document.getElementById(i).offsetHeight) && !!document.getElementById('wd-maps').offsetHeight`)); shot('a-start-menu');
+await back(); check('Back closes the menu there', await js(`document.getElementById('more-menu').hidden`) && here());
+await tapEl('#wd-connect'); await sleep(700);
+check('its button opens the connect window', await js(`document.getElementById('connect-dlg').open`)); shot('a-connect');
+await back(); check('and Back closes that', !await js(`document.getElementById('connect-dlg').open`) && here());
+
+await node(); await restart(); must('the UI starts', await running()); await sleep(2500);
 check('at its final size, in one go', await js(`performance.getEntriesByType('navigation')[0].type==='navigate' && Math.abs(document.getElementById('screen').getBoundingClientRect().bottom-innerHeight)<9`));
 must('setup can be skipped', await leave('Skip'));
 
@@ -51,9 +59,6 @@ await back(); check('Back at the start stays', here());
 await sleep(3200);
 await js(`document.getElementById('btn-more').click()`); await back();
 check('Back closes the menu', await js(`document.getElementById('more-menu').hidden`) && here());
-await js(`document.getElementById('btn-connect').click()`); await back();
-check('and the connect window', !await js(`document.getElementById('connect-dlg').open`) && here());
-await sleep(3200);
 const born = await js('performance.timeOrigin');
 sh('shell', 'input keyevent BACK; sleep 1; input keyevent BACK');
 check('Back twice leaves', await become(false), top());
@@ -67,10 +72,9 @@ await tapEl('#wd-maps'); await sleep(1500);
 check('Offline maps opens', /Offline maps/.test(screen())); shot('a-maps'); await press('Close');
 await tapEl('#btn-more'); await sleep(500); await tapEl('#wd-about'); await sleep(1200);
 check('About opens', /OpenStreetMap/.test(screen())); shot('a-about'); await press('OK');
-// a question holds the page up until it is answered, so the page must not wait for the click
-await js(`setTimeout(()=>document.getElementById('btn-reset2').click(),50),1`); await sleep(1500);
+await tapEl('#btn-connect'); await sleep(1500);
 const ask = screen();
-check('a question is one of Android, with a clear button', /Reset the demo\?/.test(ask) && /text="Reset"/i.test(ask)); shot('a-confirm');
+check('a question is one of Android, with a clear button', /Disconnect from your node\?/.test(ask) && /text="Disconnect"/i.test(ask)); shot('a-confirm');
 await press('Cancel');
 
 // turning
@@ -92,6 +96,6 @@ check('its tiles are there', await js(`atob(WadaNative.tile('5/3/7.jpg')).length
 const big = await js(`(async()=>{const s=atob(WadaNative.tile('5/4/7.jpg')); const i=await createImageBitmap(new Blob([Uint8Array.from(s,c=>c.charCodeAt(0))])); return [i.width,i.height,s.length]})()`);
 check('a bigger picture is made to fit', big[0] === 256 && big[1] === 256, big);
 check('and no others are', await js(`WadaNative.tile('5/9/9.jpg')`) === '');
-check('wadamesh reads it as its own file', await js(`wadamesh._m().FS.stat('/data/demo/littlefs/tiles/5/3/7.jpg').size`) === pic(256).length);
+check('wadamesh reads it as its own file', await js(`wadamesh._m().FS.stat(wadamesh.dataDir+'/littlefs/tiles/5/3/7.jpg').size`) === pic(256).length);
 rmSync(file, { force: true });
 finish();

@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Installs a Lua tool from the Store, on the demo mesh, and opens it. See lib.mjs.
-import { sh, sleep, must, check, finish, until, js, tapText, leave, shot, running, restart, fresh } from './lib.mjs';
+// Installs a Lua tool from the Store, and opens it. See lib.mjs. Needs the mock node.
+import { sh, sleep, must, check, finish, until, js, tapText, leave, shot, running, restart, node } from './lib.mjs';
 
-await fresh();
-must('UI starts', await running());
+await node();
 must('setup can be skipped', await leave('Skip'));
 await sleep(1500); shot('s1');
-must('Apps', await tapText('Apps'));
-await sleep(1000);
+if (!await js(`!!wadamesh.findText('Store')`)) { must('Apps', await tapText('Apps')); await sleep(1000); }   // on the first home page
 must('Store', await tapText('Store'));
 must('catalog', await until(`wadamesh.findText('Network')`, 15000));
 await tapText('Network');

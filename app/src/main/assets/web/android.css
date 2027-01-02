@@ -2,6 +2,18 @@
 #btn-full{display:none!important}
 .hint{display:none}
 
+/* Before a radio is chosen: a screen that asks for one, and nothing of wadamesh runs. */
+#wd-start{display:none}
+body.wd-start #wd-start{flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; align-items:center;
+  gap:10px; padding:24px; text-align:center}
+body.wd-start #stage,body.wd-start #mode,body.wd-start #btn-connect,body.wd-start #btn-backup,body.wd-start #btn-restore{display:none}
+#wd-start img{margin-top:auto}
+body.wd-start .brand span{display:inline!important}
+#wd-start h1{margin:10px 0 0; font-size:22px}
+#wd-start p{margin:0; max-width:320px; color:var(--mut); font-size:15px; line-height:1.45}
+#wd-start .btn{height:52px; padding:0 44px; margin-top:14px; border-radius:26px; font-size:17px}
+#wd-start .how{color:var(--dim); font-size:13px; margin-bottom:auto}
+
 /* The keyboard (android-bridge.js): the picture slides, the bar stays. !important: app.js
    sets its own transform, which always shows the bottom of the picture. */
 body.fill #frame{transform:translateY(calc(-1*var(--lift,0px)))!important;

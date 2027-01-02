@@ -29,6 +29,8 @@ final class Radio implements Relay.Out {
     static final int NONE = -1;
     private static final String KEEP = "keep", PAUSED = "paused", KIND = "kind", ID = "id", ASKED = "asked notifications";
     private static final int FIRST_MS = 1000, LAST_MS = 64000;
+    private static final int LET_GO_MS = 30000;   // Android freezes an app about a minute after it was left
+    private static final int STEADY_MS = 60000;   // a link that held this long was a good one
 
     @SuppressLint("StaticFieldLeak")   // the application's own context
     private static Radio one;
@@ -43,7 +45,7 @@ final class Radio implements Relay.Out {
     private final Mail mail;
     private final Relay relay;
     private final PowerManager.WakeLock awake;
-    private final Runnable again = this::await;
+    private final Runnable again = this::await, letGo = this::letGo;
     private Bridge page;
     private RadioService service;
     private boolean starting;         // asked Android for the service; it is not there yet
@@ -51,6 +53,7 @@ final class Radio implements Relay.Out {
     private int kind = NONE;          // of the open link
     private LinkProblem problem;
     private int tries;
+    private long upAt;
     private Deframer fromPage;        // USB: the page writes bytes, not frames
     private final List<byte[]> framed = new ArrayList<>();
 
@@ -86,13 +89,8 @@ final class Radio implements Relay.Out {
 
     // ---- staying connected ----
 
-    /** "on", "off", or "auto": as long as there is a widget that shows the radio or its mesh, or messages are announced. */
-    String keeps() { return prefs.getString(KEEP, "auto"); }
-
-    boolean keepsNow() {
-        String k = keeps();
-        return k.equals("on") || k.equals("auto") && (Alerts.on(c) && Alerts.allowed(c) || WidgetKit.anyOfRadio(c));
-    }
+    /** Unless the user turned it off: a radio has room for few messages, and what does not fit is gone. */
+    boolean keepsNow() { return !prefs.getString(KEEP, "").equals("off"); }
 
     void setKeeps(boolean on) {
         prefs.edit().putString(KEEP, on ? "on" : "off").apply();
@@ -108,7 +106,7 @@ final class Radio implements Relay.Out {
         if (now.equals("blocked")) { if (screen != null) screen.openNotificationSettings(); return; }
         Alerts.set(c, !now.equals("on"));
         if (now.equals("on")) { hold(); return; }
-        if (keeps().equals("off")) prefs.edit().remove(KEEP).apply();
+        if (!keepsNow()) prefs.edit().remove(KEEP).apply();
         prefs.edit().putBoolean(ASKED, true).apply();   // once is enough
         if (Alerts.allowed(c) || screen == null) hold();
         else screen.askNotifications(ok -> { hold(); if (!ok) screen.cannotNotify(); });
@@ -136,9 +134,26 @@ final class Radio implements Relay.Out {
             say("no longer kept");
             service.leave();
             service = null;
-            if (page == null) close();
+            if (page == null) close(); else letGoSoon();
         }
         if (service != null) service.show();
+    }
+
+    /**
+     * The app was left and the user does not want it to stay connected, or Android does not allow it: then the radio is free for other apps, and the phone can rest.
+     * Not at once, for the user may be back in a moment. A cable is left alone: it is in this phone anyway.
+     */
+    private void letGoSoon() {
+        main.removeCallbacks(letGo);
+        if (visible || held() || kind != MeshStore.BLE) return;
+        main.postDelayed(letGo, LET_GO_MS);
+        alarm(LET_GO_MS);   // with the screen off the phone may sleep through it
+    }
+
+    private void letGo() {
+        if (visible || held() || kind != MeshStore.BLE) return;
+        say("let go: nothing needs it");
+        close();
     }
 
     boolean held() { return service != null || starting; }
@@ -165,6 +180,7 @@ final class Radio implements Relay.Out {
     /** Let go of the link, but remember which radio it was. */
     private void close() {
         main.removeCallbacks(again);
+        main.removeCallbacks(letGo);
         alarm(0);
         air.close();
         usb.close();
@@ -202,6 +218,7 @@ final class Radio implements Relay.Out {
         main.removeCallbacks(again);
         if (held() && kind == NONE) awake.acquire(10000);
         await();
+        letGo();
     }
 
     /** Once an hour, from the widgets: on a quiet mesh nothing else asks for the battery. */
@@ -223,18 +240,26 @@ final class Radio implements Relay.Out {
         kind = newKind;
         problem = null;
         blocked = false;
-        tries = 0;
+        upAt = now();
         prefs.edit().putInt(KIND, kind).putString(ID, id).apply();
         mail.open((kind == MeshStore.BLE ? "ble " : "usb ") + id);
         mesh.up(kind);
         relay.up(asked && visible);
         hold();
+        letGoSoon();
     }
+
+    /**
+     * At the edge of its range a radio can come and go every few seconds, and each time costs a full start. After
+     * a short link the waits go on growing, but to 8 s at most: longer ones Android may stretch to many minutes.
+     */
+    static int triesAfter(long heldMs, int tries) { return heldMs >= STEADY_MS ? 0 : Math.min(tries, 3); }
 
     void lost(int oldKind) {
         if (kind != oldKind) return;
         say("lost");
         kind = NONE;
+        tries = triesAfter(now() - upAt, tries);
         mesh.down(oldKind);
         lastKind = oldKind;
         relay.lost();
@@ -259,7 +284,7 @@ final class Radio implements Relay.Out {
     void got(int fromKind, byte[] frame) {
         if (fromKind != kind || frame.length == 0) return;
         int code = frame[0] & 0xff;
-        if (!relay.present() && (code == 0x83 || Relay.isMessage(code))) awake.acquire(6000);   // long enough to fetch and save
+        if (!relay.present() && (code == 0x83 || code == Relay.DATA || Relay.isMessage(code))) awake.acquire(6000);   // long enough to fetch and save
         mesh.fromRadio(kind, frame);
         relay.received(frame);
     }
@@ -280,9 +305,10 @@ final class Radio implements Relay.Out {
         if (held()) retry(); else close();
     }
 
+    /** The page loads anew, or is about to: what comes in from now on is for the next one. */
     void pageGone(Bridge b) { if (page == b) relay.pageGone(); }
 
-    /** What this page is set to use; "" for the demo. A link for anything else has had its day. */
+    /** What this page is set to use; "" for none. A link for anything else has had its day. */
     void chosen(String backend) {
         int k = backend.equals("ble") ? MeshStore.BLE : backend.equals("web-serial") ? MeshStore.SERIAL : NONE;
         if (k != prefs.getInt(KIND, NONE)) forget();
@@ -328,6 +354,7 @@ final class Radio implements Relay.Out {
         if (prefs.getBoolean(PAUSED, false)) { close(); return; }   // "Stop" was pressed while the app was in sight
         tries = 0;
         retry();
+        letGoSoon();
     }
 
     // ---- Relay.Out ----
@@ -341,7 +368,7 @@ final class Radio implements Relay.Out {
     }
 
     @Override public void toPage(byte[] f) { if (page != null) page.data(kind, f); }
-    @Override public void pageLost() { if (page != null) page.lost(lastKind); }
+    @Override public void pageLost() { if (page != null) page.lost(kind != NONE ? kind : lastKind); }
     @Override public void later(Runnable r, int ms) { main.postDelayed(r, ms); }
     @Override public long now() { return SystemClock.elapsedRealtime(); }
 

@@ -60,17 +60,6 @@ final class WidgetKit {
     /** One was added or removed. */
     static void counted() { asked = -SURE; }
 
-    /** Is there one that needs the radio? The wallpaper counts. */
-    static boolean anyOfRadio(Context c) {
-        for (WidgetBase w : ALL) if (!(w instanceof WeatherWidget) && ids(c, w.getClass()).length > 0) return true;
-        if (RadarWallpaper.isSet(c)) return true;
-        for (int id : ids(c, WeatherWidget.class)) {
-            WeatherChoice w = Weather.choice(c, id);
-            if (w != null && w.heard) return true;
-        }
-        return false;
-    }
-
     /** Opens the setup of one widget. CLEAR_TASK: or Android brings back a setup screen left open for another one. */
     static Intent setup(Context c, Class<?> screen, int id) {
         return new Intent(c, screen).setAction(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)

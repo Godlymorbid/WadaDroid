@@ -17,7 +17,7 @@ or paste `https://github.com/Godlymorbid/WadaDroid` into its **Add App** screen.
 **Unofficial.** WadaDroid is a community app. It is not made or endorsed by the wadamesh or
 MeshCore projects.
 
-> **Beta (0.6.0).** Found a problem? Please [open an issue](https://github.com/Godlymorbid/WadaDroid/issues).
+> **Beta (0.7.0).** Found a problem? Please [open an issue](https://github.com/Godlymorbid/WadaDroid/issues).
 
 <img src="docs/chat.png" width="260" alt="A chat in WadaDroid"> <img src="docs/store.png" width="260" alt="A tool in the Store"> <img src="docs/widgets.png" width="260" alt="The widgets on a home screen"> <img src="docs/wallpaper.png" width="260" alt="The radar live wallpaper">
 
@@ -50,16 +50,16 @@ MeshCore projects.
 - **Message notifications**: turn them on with **⋯ > Message notifications**. They come while the app is closed, over Bluetooth or
   USB. Direct messages make a sound, and channels and rooms are quiet; change either in Android's settings for WadaDroid. Opening
   the app clears them
-- **Stays connected for your messages and widgets**: while message notifications are on, or you use a widget that shows your mesh or the radar wallpaper, the app keeps the Bluetooth or USB link when you leave it,
-  connects again when the radio is back in range, and keeps messages until you open the app. Android shows a quiet notification for
-  this, with a Stop button. Turn it on or off with **⋯ > Stay connected**
+- **Runs in the background**: the app keeps the Bluetooth or USB link when you leave it, without internet or Wi-Fi, connects
+  again when the radio is back in range, and keeps messages until you open the app. Android shows a quiet notification for
+  this, with a Stop button. Turn it off with **⋯ > Stay connected**: then it lets go of a Bluetooth radio half a minute
+  after you leave it, so that other apps can use it
 
 ## Install
 
 1. On your phone, download [WadaDroid.apk](https://github.com/Godlymorbid/WadaDroid/releases/latest/download/WadaDroid.apk) and open it. Android asks you to
    allow installs from your browser or file manager.
-2. Open WadaDroid. It starts on a demo mesh, so you can look around without a radio.
-3. Tap **Connect** and choose Bluetooth, USB cable or Wi-Fi.
+2. Open WadaDroid, tap **Connect** and choose Bluetooth, USB cable or Wi-Fi.
 
 Needs Android 8.0 or newer with an up-to-date Android System WebView or Chrome.
 
@@ -113,7 +113,7 @@ same service. Your phone's location is asked for only when you tap "Where this p
 ## How it works
 
 The app is a WebView showing wadamesh's own web build, bundled in
-`app/src/main/assets/web` with only the name and logo changed (see [License and sources](#license-and-sources)). Android's WebView has no Web Bluetooth or Web Serial, so
+`app/src/main/assets/web` with only the name and logo changed and the demo mesh left out (see [License and sources](#license-and-sources)). Android's WebView has no Web Bluetooth or Web Serial, so
 `android-bridge.js` provides the parts wadamesh uses, backed by Java:
 
 | File | Does |
@@ -153,6 +153,8 @@ node test/touch.mjs path/to/adb
 node test/offline.mjs path/to/adb
 node test/widgets.mjs path/to/adb
 node test/radio.mjs path/to/adb
+node test/lost.mjs path/to/adb
+node test/background.mjs path/to/adb
 node test/alerts.mjs path/to/adb
 node test/looks.mjs path/to/adb [screenshot folder]
 node test/wallpaper.mjs path/to/adb
@@ -160,7 +162,7 @@ node test/activity.mjs path/to/adb
 node test/name.mjs path/to/adb
 ```
 
-`radio`, `alerts`, `looks`, `wallpaper` and `activity` bring their own radio (`test/softradio.mjs`) and need no mock node, and `name` needs none either. Several tests empty the emulator's home screen.
+`radio`, `lost`, `background`, `alerts`, `looks`, `wallpaper` and `activity` bring their own radio (`test/softradio.mjs`) and need no mock node. Several tests empty the emulator's home screen.
 
 `gradle testDebugUnitTest` runs the rest, without a phone.
 
@@ -176,7 +178,7 @@ GPL-3.0-or-later, see [LICENSE](LICENSE).
   `web/`; its main branch was at `4f1e4f950e9eb258020d9e3113594d52279e58b4` that day. In
   `index.html`, web fonts and analytics were removed, a few labels changed and the bridge added.
   On 2027-01-01 the name and logo shown by `app.js`, `nt/wadamesh.wasm`, `wadamesh-mark.svg`, `mark-still.svg` and the manifest were
-  changed to WadaDroid's: `node tools/rename.mjs` makes that change to the first three in a fresh copy, and `Names.java` makes it in downloaded languages.
+  changed to WadaDroid's: `node tools/rename.mjs` makes that change to the first three in a fresh copy and takes the demo mesh out of `app.js`, and `Names.java` makes it in downloaded languages.
   wadamesh's third-party notices are in [NOTICE-wadamesh](NOTICE-wadamesh).
 - **usb-serial-for-android** (MIT, © Google Inc. and mike wakerly)
 - **Weather data by [Open-Meteo.com](https://open-meteo.com/)**, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),

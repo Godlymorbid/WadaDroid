@@ -18,7 +18,7 @@ await withRadio(PORT);
 check('they are off at first', /^Off/.test(await says()), await js(`document.querySelector('#wd-alerts span').textContent`)); shot('n-menu');
 await js('document.body.click()');
 await home(); await sleep(1000); radio.direct('Ana', 'while it is off'); await sleep(4000);
-check('then nothing is announced, and nothing stays behind', !alerts().length && !service(), names());
+check('then nothing is announced', !alerts().length, names());
 
 await app(); await attach(); await running(); await sleep(1500);
 await says(); await tapEl('#wd-alerts'); await sleep(1500);
@@ -58,7 +58,7 @@ check('what waited on the radio is announced on return', await when(() => /sent 
 await app(); await attach(); await running(); await sleep(1000);
 await says(); await tapEl('#wd-alerts'); await sleep(1500);
 check('switched off again', /^Off/.test(await says())); await js('document.body.click()');
-await home(); check('the radio is let go', await when(() => !service()));
+await home(); check('the radio is kept without them', service());
 radio.direct('Ana', 'off again'); await sleep(3500); check('and nothing is announced', !alerts().length, names());
 
 // Without Android's permission: it says so, and a tap leads to where that can be changed.

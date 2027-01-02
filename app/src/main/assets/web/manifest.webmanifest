@@ -2,7 +2,7 @@
   "id": "./",
   "name": "WadaDroid",
   "short_name": "WadaDroid",
-  "description": "A touch UI for MeshCore: a demo mesh, or your own MeshCore node over USB, Bluetooth or Wi-Fi.",
+  "description": "A touch UI for your MeshCore node, over USB, Bluetooth or Wi-Fi.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

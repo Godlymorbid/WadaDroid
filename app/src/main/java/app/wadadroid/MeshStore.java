@@ -19,8 +19,8 @@ import java.util.List;
 
 /**
  * The widgets' one door to the app: it hears the bytes that pass between wadamesh and the radio and
- * keeps what the widgets show, one file per radio. The demo mesh has no link, so nothing of it gets
- * here. Any thread may call; the work is done on a thread of its own and can never hurt the link.
+ * keeps what the widgets show, one file per radio. Any thread may call; the work is done on a thread of
+ * its own and can never hurt the link.
  */
 final class MeshStore {
     static final int BLE = 0, SERIAL = 1, WS = 2;

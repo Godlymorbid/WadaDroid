@@ -19,6 +19,12 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -93,6 +99,7 @@ class LocalSite {
         Network n = net.usable();
         int code = 504;
         if (n != null) {
+            long begun = SystemClock.elapsedRealtime();
             try {
                 byte[][] body = new byte[1][];
                 code = fetch(n, full, body);
@@ -103,7 +110,7 @@ class LocalSite {
                     return reply(name, body[0]);
                 }
             } catch (IOException e) {
-                net.failed(n);
+                net.failed(n, begun);
                 code = 504;
             }
         }
@@ -126,6 +133,9 @@ class LocalSite {
         return z > 22 || x >= 1 << z || y >= 1 << z ? null : maps.tile(z, x, y);
     }
 
+    /** Is there internet again? The same piece of the whole world for everyone, which says nothing about the user. */
+    static void probe(Network n) throws IOException { fetch(n, "/tiles/0/0/0.jpg", new byte[1][]); }
+
     static final int GOT = 0, REFUSED = 1, NO_INTERNET = 2;
 
     /** Gets a street map tile from the internet and keeps it. Not on the main thread. */
@@ -136,8 +146,24 @@ class LocalSite {
 
     static boolean isTileName(String name) { return TILE.matcher("/tiles/" + name).matches(); }
 
-    /** The whole body, or an exception: a connection that crawls is no better than none. */
+    private static final ExecutorService THREADS = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "fetch");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /**
+     * The whole body, or an exception: a connection that crawls is no better than none. The limit is for all of it:
+     * Android's own begins anew for each address the server has, and only then does the map stop waiting.
+     */
     private static int fetch(Network n, String path, byte[][] body) throws IOException {
+        Future<Integer> f = THREADS.submit(() -> load(n, path, body));
+        try { return f.get(ALL_MS, TimeUnit.MILLISECONDS); }
+        catch (TimeoutException | InterruptedException e) { throw new IOException("too slow"); }
+        catch (ExecutionException e) { throw new IOException(e.getCause()); }
+    }
+
+    private static int load(Network n, String path, byte[][] body) throws IOException {
         long end = SystemClock.elapsedRealtime() + ALL_MS;
         HttpURLConnection c = (HttpURLConnection) n.openConnection(new URL(UPSTREAM + path));
         c.setConnectTimeout(CONNECT_MS);
